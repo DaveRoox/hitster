@@ -29,14 +29,19 @@ a{color:inherit;font-weight:700}
 .row{display:flex;gap:10px}.row>:first-child{flex:1;min-width:0}
 code{display:block;background:var(--card);border-radius:8px;padding:10px;overflow-wrap:anywhere;font-size:14px;margin:6px 0}
 #msg{background:var(--card);border:2px solid var(--hot);border-radius:10px;padding:12px;margin-bottom:20px}
-#art{display:block;width:100%;max-width:300px;border-radius:4px;margin:0 0 20px}
-#artist{margin-bottom:22px}
+#card{background:var(--card);border-radius:14px;padding:22px 18px;min-height:270px;margin-bottom:20px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;overflow-wrap:anywhere}
+#artist{font-size:21px;font-weight:700;line-height:1.2}
+#year{font-size:88px;line-height:1.1;font-weight:900;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#title{font-size:21px;font-style:italic;line-height:1.2}
+#card.off>*{filter:blur(14px);user-select:none}
+#meta{display:flex;gap:12px;align-items:center;min-height:64px;margin-bottom:18px;font-size:15px}
+#art{width:64px;height:64px;border-radius:4px;flex:none}
 /* L'intera canzone in scala, con il pezzo centrale acceso */
 #song{position:relative;height:44px;border-radius:6px;background:var(--line);overflow:hidden}
 #slice{position:absolute;top:0;bottom:0;background:var(--ink);min-width:6px}
 #fill{height:100%;width:0;background:var(--hot)}
 .times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:15px;margin:8px 0 24px}
-.ctrl{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px;margin-bottom:18px}
+.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 18px}
 .small{font-size:15px}
 </style>
 </head>
@@ -70,18 +75,19 @@ code{display:block;background:var(--card);border-radius:8px;padding:10px;overflo
 </section>
 
 <section id="play" hidden>
- <img id="art" alt="">
- <h2 id="title"></h2>
- <p id="artist"></p>
+ <div id="card"><div id="artist"></div><div id="year"></div><div id="title"></div></div>
  <div id="song" aria-hidden="true"><div id="slice"><div id="fill"></div></div></div>
  <div class="times"><span id="range"></span><span id="left"></span></div>
- <div class="ctrl"><button id="prev" class="alt">Indietro</button><button id="toggle">Pausa</button><button id="next" class="alt">Avanti</button></div>
- <p class="small"><span id="count"></span> · <a id="open" target="_blank" rel="noopener">Apri in Spotify</a></p>
- <p class="small">Tieni questa pagina in primo piano: a schermo spento il cambio brano può fermarsi.</p>
+ <button id="toggle" class="big" style="margin-top:0">Riproduci</button>
+ <div class="ctrl"><button id="reveal" class="alt">Rivela</button><button id="next" class="alt">Prossima</button></div>
+ <div id="meta" hidden><img id="art" alt=""><div><div id="album"></div><div id="source"></div><a id="open" target="_blank" rel="noopener">Apri in Spotify</a></div></div>
+ <p class="small"><span id="count"></span></p>
+ <button id="prev" class="link">Precedente</button>
  <button id="back" class="link">Cambia playlist</button>
 </section>
 </main>
 
+<script src="anni.js"></script>
 <script>
 const CLIP = 25000; // durata di ogni estratto, in millisecondi
 const API = 'https://api.spotify.com/v1';
@@ -120,8 +126,7 @@ async function tokenCall(params){
 let refreshing = null;
 function refresh(){ return refreshing ||= tokenCall({grant_type:'refresh_token', refresh_token:store.refresh}).finally(() => refreshing = null); }
 function logout(){
-  stopRun(); if (playing) api('PUT', '/me/player/pause').catch(()=>{});
-  playing = false;
+  halt();
   for (const k of ['token','refresh','expires','verifier','state']) store.removeItem(k);
   $('cid').value = store.cid || ''; show('setup');
 }
@@ -182,25 +187,62 @@ let queue = [], pos = 0, clip = null, playing = false, endAt = 0, remaining = 0,
 function stopRun(){ run++; clearInterval(timer); timer = null; }
 async function keepAwake(){ try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
+// I comandi al lettore partono uno alla volta, così una pausa non scavalca un avvio
+let chain = Promise.resolve();
+function player(path, body){ return chain = chain.catch(() => {}).then(() => api('PUT', '/me/player/' + path, body)); }
+
+/* Dati della carta: da anni.js se il brano è nell'elenco, altrimenti da Spotify */
+const cleanTitle = t => t.replace(/\s+-\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || t;
+const norm = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const CARDS = ANNI.trim().split('\n').map(r => { const [title, artist, year] = r.split('|'); return {title, artist, year}; });
+let playlist = '';
+function cardOf(t){
+  const names = (t.artists || []).map(a => a.name), title = norm(cleanTitle(t.name));
+  const same = CARDS.filter(c => norm(cleanTitle(c.title)) === title);
+  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (playlist === RADIO_ITALIA && same.length === 1 && same[0]);
+  return hit || {title:cleanTitle(t.name), artist:names.join(', '), year:(t.album?.release_date || '?').slice(0, 4),
+    note:'Anno dell’album su Spotify: può non essere quello originale'};
+}
+
 function draw(){
   const t = queue[pos];
-  $('title').textContent = t.name;
-  $('artist').textContent = (t.artists || []).map(a => a.name).join(', ');
-  const img = t.album?.images?.[0]?.url; $('art').hidden = !img; if (img) $('art').src = img;
-  $('art').alt = t.album?.name ? 'Copertina di ' + t.album.name : '';
+  // Da coperta la carta contiene solo testo finto: la risposta non è nemmeno nella pagina
+  $('card').className = 'off'; $('card').setAttribute('aria-label', 'Canzone nascosta');
+  $('artist').textContent = 'Nome artista'; $('year').textContent = '0000'; $('title').textContent = 'Titolo della canzone';
+  for (const el of $('card').children) el.setAttribute('aria-hidden', 'true');
+  $('meta').hidden = true; $('art').removeAttribute('src'); $('album').textContent = $('source').textContent = ''; $('open').removeAttribute('href');
+  $('reveal').disabled = false; $('prev').hidden = pos === 0;
   $('slice').style.left = clip.start/t.duration_ms*100 + '%';
   $('slice').style.width = clip.len/t.duration_ms*100 + '%';
   $('range').textContent = mmss(clip.start) + '–' + mmss(clip.start + clip.len) + ' di ' + mmss(t.duration_ms);
   $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length;
+}
+function reveal(){
+  const t = queue[pos], c = cardOf(t);
+  $('reveal').disabled = true;
+  $('artist').textContent = c.artist;
+  $('title').textContent = c.title;
+  $('year').textContent = c.year;
+  $('source').textContent = c.note || '';
+  $('album').textContent = t.album?.name || '';
   $('open').href = 'https://open.spotify.com/track/' + t.id;
+  const img = t.album?.images?.[0]?.url; $('art').hidden = !img; if (img) $('art').src = img;
+  $('card').className = ''; $('card').removeAttribute('aria-label');
+  for (const el of $('card').children) el.removeAttribute('aria-hidden');
+  $('meta').hidden = false;
 }
 function drawTime(){
   const left = Math.max(0, Math.min(clip.len, playing ? endAt - Date.now() : remaining));
   $('fill').style.width = (1 - left/clip.len)*100 + '%';
   $('left').textContent = Math.ceil(left/1000) + ' s';
-  $('toggle').textContent = playing ? 'Pausa' : 'Riprendi';
+  $('toggle').textContent = playing ? 'Pausa' : left === clip.len ? 'Riproduci' : left ? 'Riprendi' : 'Riascolta';
 }
-async function playAt(i){
+function halt(){
+  const was = playing; stopRun(); playing = false;
+  if (was) player('pause').catch(e => { if (e.status !== 403) fail(e); });
+}
+function load(i){
+  halt(); msg();
   if (i >= queue.length) {               // finita la playlist: nuovo giro, nuovo ordine
     const last = queue[queue.length-1]; shuffle(queue);
     if (queue.length > 1 && queue[0] === last) queue.push(queue.shift());
@@ -210,16 +252,17 @@ async function playAt(i){
   const t = queue[pos], len = Math.min(CLIP, t.duration_ms);
   clip = {start: Math.floor((t.duration_ms - len)/2), len};
   remaining = len;
-  await resume();
+  draw(); drawTime();
 }
-async function resume(){
+async function play(){
+  if (remaining <= 0) remaining = clip.len;
   stopRun(); const me = run, t = queue[pos], from = clip.start + clip.len - remaining;
-  playing = true; endAt = Date.now() + remaining; draw(); drawTime();
+  playing = true; endAt = Date.now() + remaining; drawTime();
   try {
-    await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(device), {uris:[t.uri], position_ms:from});
+    await player('play?device_id=' + encodeURIComponent(device), {uris:[t.uri], position_ms:from});
     if (me !== run) return;
     msg(); endAt = Date.now() + remaining;
-    timer = setInterval(() => { drawTime(); if (Date.now() >= endAt) playAt(pos + 1); }, 100);
+    timer = setInterval(() => { if (Date.now() >= endAt) { remaining = 0; halt(); } drawTime(); }, 100);
     // Riallinea il timer alla posizione reale (l'avvio può avere ritardo)
     for (let n = 0; n < 4; n++) {
       await sleep(1000); if (me !== run) return;
@@ -232,16 +275,12 @@ async function resume(){
   } catch (e) {
     if (me !== run) return;
     stopRun(); playing = false; drawTime();
-    if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e premi Riprendi.';
-    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova Avanti. (' + e.message + ')';
+    if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
+    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova Prossima. (' + e.message + ')';
     fail(e);
   }
 }
-async function pause(){
-  remaining = Math.max(500, Math.min(clip.len, endAt - Date.now()));
-  stopRun(); playing = false; drawTime();
-  await api('PUT', '/me/player/pause').catch(e => { if (e.status !== 403) fail(e); });
-}
+function pause(){ remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
 async function start(){
   const raw = $('url').value.trim();
   const id = raw ? raw.match(/playlist[/:]([A-Za-z0-9]{22})/)?.[1] : $('mine').value;
@@ -252,7 +291,7 @@ async function start(){
   try {
     const tracks = await loadTracks(id);
     if (!tracks.length) return msg('In questa playlist non ci sono brani riproducibili.');
-    queue = shuffle(tracks); show('play'); keepAwake(); await playAt(0);
+    playlist = id; queue = shuffle(tracks); show('play'); keepAwake(); load(0);
   } catch (e) {
     if (e.status === 404 || e.status === 403) e.message = 'Playlist non accessibile. Quelle create da Spotify (Top 50, Discover Weekly…) sono bloccate: copia i brani in una tua playlist.';
     fail(e);
@@ -268,10 +307,11 @@ $('logout').onclick = () => { msg(); logout(); };
 $('reload').onclick = () => { msg(); loadDevices().catch(fail); };
 $('mine').onchange = () => $('url').value = '';
 $('start').onclick = start;
-$('toggle').onclick = () => playing ? pause() : resume();
-$('next').onclick = () => playAt(pos + 1);
-$('prev').onclick = () => playAt(pos - 1);
-$('back').onclick = async () => { if (playing) await pause(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
+$('toggle').onclick = () => playing ? pause() : play();
+$('reveal').onclick = reveal;
+$('next').onclick = () => load(pos + 1);
+$('prev').onclick = () => load(pos - 1);
+$('back').onclick = () => { halt(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('play').hidden) keepAwake();
