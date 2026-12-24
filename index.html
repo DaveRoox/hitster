@@ -34,6 +34,18 @@ code{display:block;background:var(--card);border-radius:8px;padding:10px;overflo
 #year{font-size:88px;line-height:1.1;font-weight:900;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 #title{font-size:21px;font-style:italic;line-height:1.2}
 #card.off>*{filter:blur(14px);user-select:none}
+#card.asked #year,#card.asked #artist,#card.asked #title{padding:2px 14px;border-radius:12px}
+#card.asked>:not(.hit){opacity:.35}
+#card .hit{background:var(--cat);box-shadow:0 0 0 3px var(--ink),0 0 26px 6px var(--cat)}
+#ask{display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--cat);border:2px solid var(--ink);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-weight:800;line-height:1.2}
+#answer{text-align:right}
+#stage{position:relative;max-width:350px;margin:8px auto 22px}
+#stage::before{content:"";position:absolute;z-index:1;left:50%;top:-10px;margin-left:-15px;border:15px solid transparent;border-top:28px solid var(--hot);border-bottom:0}
+#wheel{display:block;width:100%;border-radius:50%}
+#wheel text{font-weight:900;text-anchor:middle;fill:var(--ink)}
+#levels{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+#levels button{color:var(--ink);background:transparent;font-weight:600}
+#levels button[aria-pressed=true]{background:var(--card);font-weight:800}
 #meta{display:flex;gap:12px;align-items:center;min-height:64px;margin-bottom:18px;font-size:15px}
 #art{width:64px;height:64px;border-radius:4px;flex:none}
 /* L'intera canzone in scala, con il pezzo centrale acceso */
@@ -75,13 +87,22 @@ code{display:block;background:var(--card);border-radius:8px;padding:10px;overflo
 </section>
 
 <section id="play" hidden>
+ <div id="spinner">
+  <div id="stage"><svg id="wheel" viewBox="-100 -100 200 200" role="img" aria-label="Ruota delle categorie"></svg></div>
+  <button id="spin" class="big" style="margin:0 0 18px">Gira la ruota</button>
+ </div>
+ <div id="round" hidden>
+ <div id="ask" role="status"><span id="question"></span><span id="answer"></span></div>
  <div id="card"><div id="artist"></div><div id="year"></div><div id="title"></div></div>
  <div id="song" aria-hidden="true"><div id="slice"><div id="fill"></div></div></div>
  <div class="times"><span id="range"></span><span id="left"></span></div>
  <button id="toggle" class="big" style="margin-top:0">Riproduci</button>
- <div class="ctrl"><button id="reveal" class="alt">Rivela</button><button id="next" class="alt">Prossima</button></div>
+ <div class="ctrl"><button id="reveal" class="alt">Rivela</button><button id="again" class="alt">Gira la ruota</button></div>
  <div id="meta" hidden><img id="art" alt=""><div><div id="album"></div><div id="source"></div><a id="open" target="_blank" rel="noopener">Apri in Spotify</a></div></div>
  <p class="small"><span id="count"></span></p>
+ </div>
+ <div id="levels" role="group" aria-label="Livello della ruota"><button data-level="A">Principianti</button><button data-level="B">Esperti</button></div>
+ <button id="skip" class="link">Salta canzone</button>
  <button id="prev" class="link">Precedente</button>
  <button id="back" class="link">Cambia playlist</button>
 </section>
@@ -126,7 +147,7 @@ async function tokenCall(params){
 let refreshing = null;
 function refresh(){ return refreshing ||= tokenCall({grant_type:'refresh_token', refresh_token:store.refresh}).finally(() => refreshing = null); }
 function logout(){
-  halt();
+  halt(); stopWheel();
   for (const k of ['token','refresh','expires','verifier','state']) store.removeItem(k);
   $('cid').value = store.cid || ''; show('setup');
 }
@@ -193,15 +214,66 @@ function player(path, body){ return chain = chain.catch(() => {}).then(() => api
 
 /* Dati della carta: da anni.js se il brano è nell'elenco, altrimenti da Spotify */
 const cleanTitle = t => t.replace(/\s+-\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || t;
-const norm = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const norm = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const CARDS = ANNI.trim().split('\n').map(r => { const [title, artist, year] = r.split('|'); return {title, artist, year}; });
 let playlist = '';
 function cardOf(t){
   const names = (t.artists || []).map(a => a.name), title = norm(cleanTitle(t.name));
   const same = CARDS.filter(c => norm(cleanTitle(c.title)) === title);
   const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (playlist === RADIO_ITALIA && same.length === 1 && same[0]);
-  return hit || {title:cleanTitle(t.name), artist:names.join(', '), year:(t.album?.release_date || '?').slice(0, 4),
+  return hit || {title:cleanTitle(t.name), artist:names.join(', '), group:names.length > 1 || undefined, year:(t.album?.release_date || '?').slice(0, 4),
     note:'Anno dell’album su Spotify: può non essere quello originale'};
+}
+
+/* ---------- Ruota: categorie e colori di Hitster Bingo ---------- */
+const decade = y => 'Anni ' + (y < 2000 ? '’' + String(y).slice(2, 3) + '0' : Math.floor(y/10)*10);
+const span = n => y => (y - n) + '–' + (y + n);
+const COLORS = {verde:'#5fd07f', rosa:'#ff86b8', giallo:'#ffe04d', viola:'#bb95ff', blu:'#6db8ff'};
+// nome, righe sullo spicchio, colore, parte della carta che risponde, risposta
+const WHEELS = {
+  A: [
+    ['Solista?', ['Solista?'], 'verde', 'artist', c => c.group === undefined ? 'Vedi artista' : c.group ? 'No, più artisti' : 'Sì, solista'],
+    ['Prima del 2000?', ['Prima', 'del 2000?'], 'rosa', 'year', c => c.year < 2000 ? 'Sì' : 'No'],
+    ['4 anni prima o dopo', ['± 4', 'anni'], 'giallo', 'year', c => span(4)(+c.year)],
+    ['Decade', ['Decade'], 'viola', 'year', c => decade(+c.year)],
+    ['2 anni prima o dopo', ['± 2', 'anni'], 'blu', 'year', c => span(2)(+c.year)]],
+  B: [
+    ['Titolo', ['Titolo'], 'verde', 'title', () => ''],
+    ['Anno esatto', ['Anno', 'esatto'], 'rosa', 'year', () => ''],
+    ['Nome dell’artista', ['Artista'], 'giallo', 'artist', () => ''],
+    ['Decade', ['Decade'], 'viola', 'year', c => decade(+c.year)],
+    ['3 anni prima o dopo', ['± 3', 'anni'], 'blu', 'year', c => span(3)(+c.year)]]
+};
+const GROUPS = new Set(('360 Gradi|883|Articolo 31|Bandabardò|Baustelle|Cochi e Renato|Coma_Cose|Cugini di Campagna|Delta V|Dik Dik|Eiffel 65|Elio e le Storie Tese|Equipe 84|Ex-Otago|Fast Animals and Slow Kids|Flaminio Maphia|Gazosa|Gemelli Diversi|Gruppo Italiano|I Cani|Il Genio|Il Volo|Jalisse|Le Vibrazioni|Litfiba|Lo Stato Sociale|Lùnapop|MINACELENTANO|Matia Bazar|Meganoidi|Modà|Måneskin|Negramaro|Negrita|Neri per Caso|Nomadi|Paola & Chiara|Perturbazione|Piccolo Coro dell\'Antoniano|Pinguini Tattici Nucleari|Pooh|Power Francers|Quartetto Cetra|Ricchi e Poveri|Stadio|Subsonica|Sud Sound System|Sugarfree|The Zen Circus|Thegiornalisti|Tiromancino|Tre Allegri Ragazzi Morti|Zero Assoluto').split('|'));
+for (const c of CARDS) c.group = c.artist.includes(', ') || GROUPS.has(c.artist);
+let level = 'B', angle = 0, spinning = null, asked = new Map();
+try { if (store.level === 'A') level = 'A'; } catch {}
+
+function drawWheel(){
+  const at = (deg, rad) => [Math.sin(deg*Math.PI/180)*rad, -Math.cos(deg*Math.PI/180)*rad].map(n => n.toFixed(2)).join(' ');
+  const step = 360/WHEELS[level].length;
+  $('wheel').innerHTML = WHEELS[level].map(([, lines, color], i) =>
+    `<path d="M0 0L${at((i-.5)*step, 96)}A96 96 0 0 1 ${at((i+.5)*step, 96)}Z" fill="${COLORS[color]}" stroke="#1c1a15" stroke-width="2.5"/>` +
+    `<g transform="rotate(${i*step})">${lines.map((l, n) => `<text y="${-62 + n*15 - (lines.length - 1)*4}" font-size="${lines.length > 1 && !n && l[0] === '±' ? 19 : 13}">${l}</text>`).join('')}</g>`).join('') +
+    '<circle r="96" fill="none" stroke="#1c1a15" stroke-width="5"/><circle r="11" fill="#1c1a15"/>';
+  for (const b of document.querySelectorAll('#levels button')) b.setAttribute('aria-pressed', b.dataset.level === level);
+}
+function wheelView(on){
+  $('spinner').hidden = !on; $('round').hidden = on; $('skip').hidden = on; $('prev').hidden = on || pos <= 0;
+}
+function lockWheel(on){ $('spin').disabled = on; for (const b of document.querySelectorAll('#levels button')) b.disabled = on; }
+function stopWheel(){ clearTimeout(spinning); spinning = null; lockWheel(false); }
+function spin(){
+  if (spinning) return;
+  halt(); msg(); wheelView(true); lockWheel(true); scrollTo(0, 0);
+  const wheel = WHEELS[level], step = 360/wheel.length, pick = Math.floor(Math.random()*wheel.length);
+  const stop = -pick*step + (Math.random() - .5)*step*.8;       // lo spicchio scelto finisce sotto la freccia
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, time = calm ? 0 : 4200;
+  angle += (calm ? 0 : 5*360) + (((stop - angle) % 360) + 360) % 360;
+  $('wheel').getBoundingClientRect();
+  $('wheel').style.transition = `transform ${time}ms cubic-bezier(.12,.7,.12,1)`;
+  $('wheel').style.transform = `rotate(${angle}deg)`;
+  spinning = setTimeout(() => { stopWheel(); load(pos + 1, wheel[pick]); }, time + 900);
 }
 
 function draw(){
@@ -211,7 +283,12 @@ function draw(){
   $('artist').textContent = 'Nome artista'; $('year').textContent = '0000'; $('title').textContent = 'Titolo della canzone';
   for (const el of $('card').children) el.setAttribute('aria-hidden', 'true');
   $('meta').hidden = true; $('art').removeAttribute('src'); $('album').textContent = $('source').textContent = ''; $('open').removeAttribute('href');
-  $('reveal').disabled = false; $('prev').hidden = pos === 0;
+  $('reveal').disabled = false; $('again').className = 'alt';
+  const cat = asked.get(t);
+  $('round').style.setProperty('--cat', COLORS[cat[2]]);
+  $('question').textContent = cat[0]; $('answer').textContent = '';
+  for (const el of $('card').children) el.className = '';
+  wheelView(false);
   $('slice').style.left = clip.start/t.duration_ms*100 + '%';
   $('slice').style.width = clip.len/t.duration_ms*100 + '%';
   $('range').textContent = mmss(clip.start) + '–' + mmss(clip.start + clip.len) + ' di ' + mmss(t.duration_ms);
@@ -227,7 +304,9 @@ function reveal(){
   $('album').textContent = t.album?.name || '';
   $('open').href = 'https://open.spotify.com/track/' + t.id;
   const img = t.album?.images?.[0]?.url; $('art').hidden = !img; if (img) $('art').src = img;
-  $('card').className = ''; $('card').removeAttribute('aria-label');
+  const [, , , part, answer] = asked.get(t);
+  $('card').className = 'asked'; $('card').removeAttribute('aria-label');
+  $(part).className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
   for (const el of $('card').children) el.removeAttribute('aria-hidden');
   $('meta').hidden = false;
 }
@@ -241,7 +320,7 @@ function halt(){
   const was = playing; stopRun(); playing = false;
   if (was) player('pause').catch(e => { if (e.status !== 403) fail(e); });
 }
-function load(i){
+function load(i, cat){
   halt(); msg();
   if (i >= queue.length) {               // finita la playlist: nuovo giro, nuovo ordine
     const last = queue[queue.length-1]; shuffle(queue);
@@ -252,6 +331,7 @@ function load(i){
   const t = queue[pos], len = Math.min(CLIP, t.duration_ms);
   clip = {start: Math.floor((t.duration_ms - len)/2), len};
   remaining = len;
+  if (cat) asked.set(t, cat);
   draw(); drawTime();
 }
 async function play(){
@@ -276,7 +356,7 @@ async function play(){
     if (me !== run) return;
     stopRun(); playing = false; drawTime();
     if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
-    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova Prossima. (' + e.message + ')';
+    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova Salta canzone. (' + e.message + ')';
     fail(e);
   }
 }
@@ -291,7 +371,8 @@ async function start(){
   try {
     const tracks = await loadTracks(id);
     if (!tracks.length) return msg('In questa playlist non ci sono brani riproducibili.');
-    playlist = id; queue = shuffle(tracks); show('play'); keepAwake(); load(0);
+    playlist = id; queue = shuffle(tracks); show('play'); keepAwake();
+    pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true);
   } catch (e) {
     if (e.status === 404 || e.status === 403) e.message = 'Playlist non accessibile. Quelle create da Spotify (Top 50, Discover Weekly…) sono bloccate: copia i brani in una tua playlist.';
     fail(e);
@@ -309,9 +390,11 @@ $('mine').onchange = () => $('url').value = '';
 $('start').onclick = start;
 $('toggle').onclick = () => playing ? pause() : play();
 $('reveal').onclick = reveal;
-$('next').onclick = () => load(pos + 1);
+$('spin').onclick = $('again').onclick = spin;
+$('skip').onclick = () => load(pos + 1, asked.get(queue[pos]));
+for (const b of document.querySelectorAll('#levels button')) b.onclick = () => { level = store.level = b.dataset.level; drawWheel(); };
 $('prev').onclick = () => load(pos - 1);
-$('back').onclick = () => { halt(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
+$('back').onclick = () => { halt(); stopWheel(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('play').hidden) keepAwake();
