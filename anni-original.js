@@ -36,7 +36,7 @@ When a Man Loves a Woman|Percy Sledge|1966
 Albachiara|Vasco Rossi|1979
 You're the First, the Last, My Everything|Barry White|1974
 Occhi di ragazza|Gianni Morandi|1970
-Knock on Wood|Amii Stewart|1978
+Knock on Wood|Amii Stewart|1979
 Gimme Hope Jo'anna|Eddy Grant|1988
 Luna|Gianni Togni|1980
 Dancing on the Ceiling|Lionel Richie|1986
@@ -46,7 +46,7 @@ Lambada|Kaoma|1989|+
 Start Me Up|The Rolling Stones|1981|+
 Qualcosa di grande|Lùnapop|1999|+
 I'm a Believer|The Monkees|1966|+
-Relax, Take It Easy|MIKA|2006
+Relax, Take It Easy|MIKA|2007
 American Pie|Don McLean|1971
 L'amour toujours|Gigi D'Agostino|1999
 Fast Car|Tracy Chapman|1988
@@ -56,7 +56,7 @@ Shallow|Lady Gaga, Bradley Cooper|2018
 Somebody That I Used to Know|Gotye, Kimbra|2011
 Hotel California|Eagles|1976|+
 Respect|Aretha Franklin|1967
-You're Beautiful|James Blunt|2004
+You're Beautiful|James Blunt|2005
 Destinazione Paradiso|Gianluca Grignani|1995
 Royals|Lorde|2012
 Fly Away|Lenny Kravitz|1998
@@ -71,7 +71,7 @@ One More Time|Daft Punk|2000|+
 Smells Like Teen Spirit|Nirvana|1991|+
 I Want It That Way|Backstreet Boys|1999|+
 Le Freak|CHIC|1978|+
-The Lazy Song|Bruno Mars|2010
+The Lazy Song|Bruno Mars|2011
 Tranne te|Fabri Fibra|2010
 Tanti auguri|Raffaella Carrà|1978
 Johnny B. Goode|Chuck Berry|1958
@@ -161,7 +161,7 @@ I Don't Want to Miss a Thing|Aerosmith|1998|+
 Un'estate italiana (Notti magiche)|Edoardo Bennato, Gianna Nannini|1989
 You're So Vain|Carly Simon|1972
 Ma che freddo fa|Nada|1969
-Smoke on the Water|Deep Purple|1972|+
+Smoke on the Water|Deep Purple|1973|+
 You Make Me Feel (Mighty Real)|Sylvester|1978
 You Can Call Me Al|Paul Simon|1986
 Flashdance...What a Feeling|Irene Cara|1983
@@ -202,13 +202,13 @@ Stressed Out|Twenty One Pilots|2015|+
 Every Breath You Take|The Police|1983|+
 Lollipop|The Chordettes|1958|+
 La terra dei cachi|Elio e le Storie Tese|1996|+
-Heaven|Bryan Adams|1983
+Heaven|Bryan Adams|1984
 Pezzo di me|Levante, Max Gazzè|2017
 Kingston Town|UB40|1989|+
 Manic Monday|The Bangles|1986|+
 Work|Rihanna, Drake|2016
 Da-da-um-pa|Gemelle Kessler|1961|+
-That Don't Impress Me Much|Shania Twain|1997
+That Don't Impress Me Much|Shania Twain|1998
 Acida|Prozac+|1998|+
 I've Got a Woman|Ray Charles|1954
 Gangsta's Paradise|Coolio, L.V.|1995
@@ -219,7 +219,7 @@ In Da Club|50 Cent|2003
 Con le mani|Zucchero|1987
 Smooth Criminal|Michael Jackson|1987
 Tubthumping|Chumbawamba|1997|+
-Stop|Spice Girls|1997|+
+Stop|Spice Girls|1998|+
 Sweet Home Alabama|Lynyrd Skynyrd|1974|+
 Dancing in the Dark|Bruce Springsteen|1984
 Alors on danse|Stromae|2009
@@ -235,7 +235,7 @@ Wonderwall|Oasis|1995|+
 Haven't Met You Yet|Michael Bublé|2009
 Super Freak|Rick James|1981
 Sk8er Boi|Avril Lavigne|2002
-Funkytown|Lipps Inc.|1979|+
+Funkytown|Lipps Inc.|1980|+
 Hangover|Taio Cruz, Flo Rida|2011
 Upside Down|Diana Ross|1980
 Imagine|John Lennon|1971
