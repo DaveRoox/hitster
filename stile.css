@@ -1,0 +1,87 @@
+:root{--bg:#0c3a40;--deep:#072629;--ink:#1c1a15;--card:#fff3d6;--lamp:#ffc93c;--hot:#ff5036;--line:rgba(255,243,214,.28);--show:Bungee,"Arial Black",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--deep)}
+body{margin:0;min-height:100dvh;color:var(--card);font:17px/1.45 system-ui,sans-serif;
+ background:radial-gradient(90% 55% at 50% 0,#1b6468,transparent),linear-gradient(var(--bg),var(--deep));
+ padding:max(16px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
+main{max-width:460px;margin:auto}
+
+/* Insegna */
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+h1{font:400 21px/1.1 var(--show);color:var(--lamp);margin:0}
+h1 i{position:absolute;clip-path:inset(50%)}
+h1 small{display:block;font:600 15px/1.4 system-ui,sans-serif;color:var(--card)}
+h2{font:400 27px/1.12 var(--show);margin:0 0 16px}
+p{margin:0 0 16px}
+ol{padding-left:22px;margin:0 0 20px}li{margin-bottom:10px}
+li::marker{color:var(--lamp);font-weight:800}
+a{color:inherit;font-weight:700}
+label{display:block;font-weight:700;margin:18px 0 6px}
+input,select{width:100%;min-height:50px;font:inherit;color:var(--ink);background:var(--card);border:0;border-radius:12px;padding:10px 14px}
+code{display:block;background:var(--deep);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;font-size:14px;margin:6px 0}
+
+/* Pulsanti da quiz: si abbassano quando li premi */
+button{min-height:50px;font:inherit;font-weight:800;color:var(--ink);background:var(--lamp);border:0;border-radius:14px;padding:10px 18px;cursor:pointer;box-shadow:0 5px 0 #b27a06;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 #b27a06}
+button.alt{background:var(--card);box-shadow:0 5px 0 #b5a681}
+button.alt:active:not(:disabled){box-shadow:0 1px 0 #b5a681}
+button.link,button.link:active:not(:disabled){background:none;box-shadow:none;transform:none;color:var(--card);padding:0 4px;min-height:44px;font-weight:600;text-decoration:underline}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--card);outline-offset:4px}
+.big{width:100%;margin-top:24px}
+#login,#start,#spin{font:400 19px/1.2 var(--show);min-height:58px}
+.row{display:flex;gap:10px}.row>:first-child{flex:1;min-width:0}
+#msg{background:var(--card);color:var(--ink);border-left:8px solid var(--hot);border-radius:12px;padding:12px 14px;margin-bottom:20px}
+
+/* Ruota: un vinile dentro una cornice di lampadine */
+#stage{position:relative;max-width:360px;margin:0 auto 20px;padding:8%;border-radius:50%;background:var(--hot);box-shadow:0 8px 0 #a92a18}
+#stage::before{content:"";position:absolute;z-index:1;left:50%;top:1%;width:38px;height:46px;margin-left:-19px;background:var(--card);clip-path:polygon(0 0,100% 0,50% 100%)}
+#bulbs{position:absolute;inset:0;width:100%;height:100%}
+#bulbs circle{fill:var(--lamp)}
+#bulbs circle:nth-child(odd){fill:var(--card)}
+#wheel{display:block;width:100%;border-radius:50%}
+#wheel text{font-weight:900;text-anchor:middle;fill:var(--ink)}
+#levels{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 14px;padding:4px;border-radius:14px;background:var(--deep)}
+#levels button{color:var(--card);background:none;box-shadow:none;transform:none;font-weight:600;min-height:46px;border-radius:10px}
+#levels button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:800}
+
+/* Domanda e carta */
+#ask{display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--cat);color:var(--ink);border-radius:18px 18px 0 0;padding:12px 18px;font-weight:800;line-height:1.2}
+#question{font:400 17px/1.15 var(--show)}
+#answer{text-align:right}
+#card{position:relative;background:var(--card);color:var(--ink);border:solid var(--cat);border-width:0 6px 6px;border-radius:0 0 18px 18px;padding:18px 14px;min-height:236px;margin-bottom:18px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;overflow:hidden;overflow-wrap:anywhere}
+#artist{font-size:21px;font-weight:800;line-height:1.2}
+#year{font:400 78px/1.1 var(--show);font-variant-numeric:tabular-nums}
+#title{font-size:21px;font-style:italic;line-height:1.2}
+#card.off>*{filter:blur(14px);opacity:.45;user-select:none}
+#card.off::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;font:400 128px/1 var(--show);color:var(--hot)}
+#card.asked>*{padding:2px 14px;border-radius:12px}
+#card.asked>:not(.hit){opacity:.6}
+#card .hit{background:var(--cat);box-shadow:0 0 0 4px var(--ink),0 0 26px 8px var(--cat);animation:hit .5s cubic-bezier(.2,1.6,.4,1)}
+
+/* L'intera canzone come onda sonora, con il pezzo centrale acceso */
+#song{position:relative;height:46px;background:var(--line);-webkit-mask-size:100% 100%;mask-size:100% 100%}
+#slice{position:absolute;top:0;bottom:0;background:var(--lamp);min-width:6px}
+#fill{height:100%;width:0;background:var(--hot)}
+.times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:15px;margin:6px 0 8px}
+
+/* Pulsantone: l'anello giallo è il tempo che resta */
+#toggle{display:block;width:136px;height:136px;margin:0 auto 20px!important;padding:0;border-radius:50%;color:var(--ink);font:400 14px/1 var(--show);
+ background:radial-gradient(circle at 50% 32%,#ff8570,var(--hot) 58%) content-box,conic-gradient(var(--lamp) calc(var(--p,1)*360deg),var(--deep) 0);
+ padding:11px;background-clip:content-box,border-box;box-shadow:0 6px 0 var(--deep)}
+#toggle:active:not(:disabled){box-shadow:0 2px 0 var(--deep)}
+.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 20px}
+#meta{display:flex;gap:12px;align-items:center;min-height:64px;margin-bottom:18px;font-size:15px}
+#art{width:64px;height:64px;border-radius:8px;flex:none}
+.small{font-size:15px}
+
+@keyframes hit{from{transform:scale(.7)}}
+@keyframes lamp{50%{opacity:.25}}
+@keyframes beat{50%{transform:scaleY(.72)}}
+@media (prefers-reduced-motion:no-preference){
+ .spin #bulbs circle{animation:lamp .4s steps(1) infinite}
+ .spin #bulbs circle:nth-child(odd){animation-delay:-.2s}
+ .on #song{animation:beat .5s ease-in-out infinite}
+}
+@media (prefers-reduced-motion:reduce){#card .hit{animation:none}}
