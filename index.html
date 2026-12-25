@@ -20,7 +20,7 @@
   <li>Apri la <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">dashboard di Spotify</a> e crea un'app scegliendo <b>Web API</b>.</li>
   <li>Come Redirect URI incolla questo indirizzo:<code id="redir"></code><button id="copy" class="alt">Copia indirizzo</button></li>
   <li>Salva, poi copia qui il Client ID.</li>
-  <li>Dopo l'accesso scegli <a href="https://open.spotify.com/playlist/2ZtWw2QQVM4ZnuoTgoJWXz" target="_blank" rel="noopener">HITSTER Italia - Radio Italia</a>: il suo link è già inserito.</li>
+  <li>Dopo l'accesso si gioca con la playlist <a href="https://open.spotify.com/playlist/2ZtWw2QQVM4ZnuoTgoJWXz" target="_blank" rel="noopener">HITSTER Italia - Radio Italia</a>.</li>
  </ol>
  <label for="cid">Client ID</label>
  <input id="cid" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -28,9 +28,7 @@
 </section>
 
 <section id="pick" hidden>
- <h2>Scegli una playlist</h2>
- <label for="url">Link della playlist</label>
- <input id="url" inputmode="url" autocapitalize="none" placeholder="https://open.spotify.com/playlist/…" value="https://open.spotify.com/playlist/2ZtWw2QQVM4ZnuoTgoJWXz">
+ <h2>Dove ascoltiamo?</h2>
  <label for="dev">Riproduci su</label>
  <div class="row"><select id="dev"></select><button id="reload" class="alt">Aggiorna</button></div>
  <p class="small" style="margin-top:10px">Se il dispositivo non compare, <a href="spotify:">apri Spotify</a>, fai partire un brano e torna qui.</p>
@@ -55,7 +53,7 @@
  <div id="levels" role="group" aria-label="Livello della ruota"><button data-level="A">Principianti</button><button data-level="B">Esperti</button></div>
  <button id="skip" class="link">Salta canzone</button>
  <button id="prev" class="link">Precedente</button>
- <button id="back" class="link">Cambia playlist</button>
+ <button id="back" class="link">Cambia dispositivo</button>
 </section>
 </main>
 
@@ -161,11 +159,10 @@ function player(path, body){ return chain = chain.catch(() => {}).then(() => api
 const cleanTitle = t => t.replace(/\s+-\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || t;
 const norm = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const CARDS = ANNI.trim().split('\n').map(r => { const [title, artist, year] = r.split('|'); return {title, artist, year}; });
-let playlist = '';
 function cardOf(t){
   const names = (t.artists || []).map(a => a.name), title = norm(cleanTitle(t.name));
   const same = CARDS.filter(c => norm(cleanTitle(c.title)) === title);
-  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (playlist === RADIO_ITALIA && same.length === 1 && same[0]);
+  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (same.length === 1 && same[0]);
   return hit || {title:cleanTitle(t.name), artist:names.join(', '), group:names.length > 1 || undefined, year:(t.album?.release_date || '?').slice(0, 4),
     note:'Anno dell’album su Spotify: può non essere quello originale'};
 }
@@ -308,19 +305,16 @@ async function play(){
 }
 function pause(){ remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
 async function start(){
-  const raw = $('url').value.trim();
-  const id = raw.match(/playlist[/:]([A-Za-z0-9]{22})/)?.[1];
-  if (!id) return msg(raw ? 'Questo link non è di una playlist. Usa Condividi → Copia link in Spotify.' : 'Incolla il link di una playlist.');
   device = $('dev').value;
   if (!device) return msg('Nessun dispositivo attivo. Apri Spotify, fai partire un brano, poi premi Aggiorna.');
   $('start').disabled = true; $('start').textContent = 'Carico i brani…'; msg();
   try {
-    const tracks = await loadTracks(id);
+    const tracks = await loadTracks(RADIO_ITALIA);
     if (!tracks.length) return msg('In questa playlist non ci sono brani riproducibili.');
-    playlist = id; queue = shuffle(tracks); show('play'); keepAwake();
+    queue = shuffle(tracks); show('play'); keepAwake();
     pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true);
   } catch (e) {
-    if (e.status === 404 || e.status === 403) e.message = 'Playlist non accessibile. Quelle create da Spotify (Top 50, Discover Weekly…) sono bloccate: copia i brani in una tua playlist.';
+    if (e.status === 404 || e.status === 403) e.message = 'Spotify non rende accessibile la playlist HITSTER Italia - Radio Italia. Riprova più tardi.';
     fail(e);
   } finally { $('start').disabled = false; $('start').textContent = 'Avvia lo shuffle'; }
 }
