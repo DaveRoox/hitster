@@ -175,7 +175,7 @@ Ciao mamma|Jovanotti|1991
 Ain't No Other Man|Christina Aguilera|2006
 Message in a Bottle|The Police|1979|+
 Higher Love|Whitney Houston|1990
-Dear Future Husband|Meghan Trainor|2014
+Dear Future Husband|Meghan Trainor|2015
 Breathless|The Corrs|2000|+
 Friday I'm in Love|The Cure|1992|+
 Io non mi sento italiano|Giorgio Gaber|2003
@@ -208,7 +208,7 @@ Hall of Fame|The Script, will.i.am|2012
 In the Shadows|The Rasmus|2003|+
 Ti sento|Matia Bazar|1985|+
 Rise & Fall|Craig David, Sting|2002
-That's Not My Name|The Ting Tings|2008|+
+That's Not My Name|The Ting Tings|2007|+
 Un nuovo bacio|Gigi D'Alessio, Anna Tatangelo|2002
 Buonanotte fiorellino|Francesco De Gregori|1975
 Treat You Better|Shawn Mendes|2016
@@ -235,7 +235,7 @@ Right Here Waiting|Richard Marx|1989
 No Role Modelz|J. Cole|2014
 My Blue Heaven|Gene Austin|1927
 Replay|Iyaz|2009
-Scars to Your Beautiful|Alessia Cara|2015
+Scars to Your Beautiful|Alessia Cara|2016
 Mr. Brightside|The Killers|2003|+
 Black Hole Sun|Soundgarden|1994|+
 I Gotta Feeling|Black Eyed Peas|2009|+
@@ -312,7 +312,7 @@ Silly Love Songs|Wings|1976|+
 Hypnotize|The Notorious B.I.G.|1997
 Groove Is in the Heart|Deee-Lite|1990|+
 Maneater|Nelly Furtado|2006
-Because of You|Kelly Clarkson|2004
+Because of You|Kelly Clarkson|2005
 Somewhere on a Beach|Dierks Bentley|2016
 Pinball Wizard|The Who|1969|+
 I Like the Sound of That|Rascal Flatts|2014|+
@@ -375,7 +375,7 @@ With or Without You|U2|1987|+
 Achy Breaky Heart|Billy Ray Cyrus|1992
 Somethin' 'Bout a Truck|Kip Moore|2011
 MMMBop|Hanson|1997|+
-Waterfalls|TLC|1994|+
+Waterfalls|TLC|1995|+
 Ain't No Sunshine|Buddy Guy, Tracy Chapman|2005
 She Likes It|Russell Dickerson, Jake Scott|2022
 Basket Case|Green Day|1994|+
@@ -392,14 +392,14 @@ Orinoco Flow|Enya|1988
 I Shot the Sheriff|Eric Clapton|1974
 Joy to the World|Three Dog Night|1970|+
 Baby Got Back|Sir Mix-A-Lot|1992
-Don't Speak|No Doubt|1995|+
+Don't Speak|No Doubt|1996|+
 Springsteen|Eric Church|2011
 Ain't That a Shame|Fats Domino|1955
 Runaway Train|Soul Asylum|1992|+
 Closer|The Chainsmokers, Halsey|2016
 I Like You (A Happier Song)|Post Malone, Doja Cat|2022
 1, 2 Step|Ciara, Missy Elliott|2004
-Paradise by the Dashboard Light|Meat Loaf|1977
+Paradise by the Dashboard Light|Meat Loaf|1978
 Crazy|Gnarls Barkley|2006|+
 Losing My Religion|R.E.M.|1991|+
 No Diggity|Blackstreet, Dr. Dre, Queen Pen|1996
@@ -409,7 +409,7 @@ Give a Little Bit|Supertramp|1977|+
 Me and Bobby McGee|Janis Joplin|1971
 Burning Heart|Survivor|1985|+
 Bridge Over Troubled Water|Simon & Garfunkel|1970|+
-Take on Me|a-ha|1985|+
+Take on Me|a-ha|1984|+
 INDUSTRY BABY|Lil Nas X, Jack Harlow|2021
 I Will Wait|Mumford & Sons|2012|+
 Hit the Road Jack|Ray Charles|1961
