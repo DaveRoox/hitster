@@ -51,7 +51,6 @@
  <p class="small"><span id="count"></span></p>
  </div>
  <div id="levels" role="group" aria-label="Livello della ruota"><button data-level="A">Principianti</button><button data-level="B">Esperti</button></div>
- <button id="skip" class="link">Salta canzone</button>
  <button id="prev" class="link">Precedente</button>
  <button id="back" class="link">Cambia dispositivo</button>
 </section>
@@ -146,7 +145,7 @@ async function loadTracks(id){
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
 
 /* ---------- Riproduzione ---------- */
-let queue = [], pos = 0, clip = null, playing = false, endAt = 0, remaining = 0, run = 0, timer = null, lock = null, device = '';
+let queue = [], pos = 0, clip = null, playing = false, waiting = false, endAt = 0, remaining = 0, run = 0, timer = null, lock = null, device = '';
 
 function stopRun(){ run++; clearInterval(timer); timer = null; }
 async function keepAwake(){ try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -201,7 +200,7 @@ function drawWheel(){
   for (const b of document.querySelectorAll('#levels button')) b.setAttribute('aria-pressed', b.dataset.level === level);
 }
 function wheelView(on){
-  $('spinner').hidden = !on; $('round').hidden = on; $('skip').hidden = on; $('prev').hidden = on || pos <= 0;
+  $('spinner').hidden = !on; $('round').hidden = on; $('levels').hidden = !on; $('prev').hidden = on || pos <= 0;
 }
 function lockWheel(on){ document.body.classList.toggle('spin', on); $('spin').disabled = on; for (const b of document.querySelectorAll('#levels button')) b.disabled = on; }
 function stopWheel(){ clearTimeout(spinning); spinning = null; lockWheel(false); }
@@ -253,14 +252,14 @@ function reveal(){
   $('meta').hidden = false;
 }
 function drawTime(){
-  const left = Math.max(0, Math.min(clip.len, playing ? endAt - Date.now() : remaining));
+  const left = Math.max(0, Math.min(clip.len, playing && !waiting ? endAt - Date.now() : remaining));
   $('fill').style.width = (1 - left/clip.len)*100 + '%';
   $('left').textContent = Math.ceil(left/1000) + ' s';
-  $('toggle').style.setProperty('--p', left/clip.len); document.body.classList.toggle('on', playing);
-  $('toggle').textContent = playing ? 'Pausa' : left === clip.len ? 'Riproduci' : left ? 'Riprendi' : 'Riascolta';
+  $('toggle').style.setProperty('--p', left/clip.len); document.body.classList.toggle('on', playing && !waiting);
+  $('toggle').textContent = waiting ? 'Carico…' : playing ? 'Pausa' : left === clip.len ? 'Riproduci' : left ? 'Riprendi' : 'Riascolta';
 }
 function halt(){
-  const was = playing; stopRun(); playing = false; document.body.classList.remove('on');
+  const was = playing; stopRun(); playing = waiting = false; document.body.classList.remove('on');
   if (was) player('pause').catch(e => { if (e.status !== 403) fail(e); });
 }
 function load(i, cat){
@@ -280,30 +279,35 @@ function load(i, cat){
 async function play(){
   if (remaining <= 0) remaining = clip.len;
   stopRun(); const me = run, t = queue[pos], from = clip.start + clip.len - remaining;
-  playing = true; endAt = Date.now() + remaining; drawTime();
+  playing = waiting = true; drawTime();
   try {
     await player('play?device_id=' + encodeURIComponent(device), {uris:[t.uri], position_ms:from});
     if (me !== run) return;
-    msg(); endAt = Date.now() + remaining;
-    timer = setInterval(() => { if (Date.now() >= endAt) { remaining = 0; halt(); } drawTime(); }, 100);
-    // Riallinea il timer alla posizione reale (l'avvio può avere ritardo)
-    for (let n = 0; n < 4; n++) {
-      await sleep(1000); if (me !== run) return;
+    msg();
+    // Il timer parte solo quando la posizione nel brano avanza davvero: prima Spotify sta ancora caricando
+    for (let last = -1, limit = Date.now() + 15000;;) {
+      await sleep(400); if (me !== run) return;
       const s = await api('GET', '/me/player').catch(() => null); if (me !== run) return;
       const same = s?.item && (s.item.id === t.id || s.item.linked_from?.id === t.id || s.item.name === t.name);
-      if (same && s.is_playing && s.progress_ms >= from - 1500 && s.progress_ms <= clip.start + clip.len) {
-        endAt = Date.now() + clip.start + clip.len - s.progress_ms; break;
+      const at = same && s.is_playing && s.progress_ms >= from - 1500 && s.progress_ms <= clip.start + clip.len + 5000 ? s.progress_ms : -1;
+      if (last >= 0 && at > last) break;
+      last = at;
+      if (Date.now() > limit) {
+        if (!s || s.is_playing) break;       // stato non leggibile: meglio partire che restare fermi
+        halt(); drawTime(); return msg('Il brano non parte. Controlla la connessione e Spotify, poi riprova.');
       }
     }
+    waiting = false; endAt = Date.now() + remaining; drawTime();
+    timer = setInterval(() => { if (Date.now() >= endAt) { remaining = 0; halt(); } drawTime(); }, 100);
   } catch (e) {
     if (me !== run) return;
-    stopRun(); playing = false; drawTime();
+    stopRun(); playing = waiting = false; drawTime();
     if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
-    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova Salta canzone. (' + e.message + ')';
+    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, gira di nuovo la ruota. (' + e.message + ')';
     fail(e);
   }
 }
-function pause(){ remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
+function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
 async function start(){
   device = $('dev').value;
   if (!device) return msg('Nessun dispositivo attivo. Apri Spotify, fai partire un brano, poi premi Aggiorna.');
@@ -334,7 +338,6 @@ $('start').onclick = start;
 $('toggle').onclick = () => playing ? pause() : play();
 $('reveal').onclick = reveal;
 $('spin').onclick = $('again').onclick = spin;
-$('skip').onclick = () => load(pos + 1, asked.get(queue[pos]));
 for (const b of document.querySelectorAll('#levels button')) b.onclick = () => { level = store.level = b.dataset.level; drawWheel(); };
 $('prev').onclick = () => load(pos - 1);
 $('back').onclick = () => { halt(); stopWheel(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
