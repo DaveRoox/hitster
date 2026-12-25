@@ -8,8 +8,8 @@ try { ({log, names} = JSON.parse(sessionStorage.story) ); } catch {}
 
 const css = document.createElement('style');
 css.textContent = `#crew{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 14px;padding:0;list-style:none}#crew li{margin:0;padding:3px 11px;border-radius:99px;background:var(--deep);font-size:14px;font-weight:700;overflow-wrap:anywhere}#crew li::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#5fd07f}
-#toasts{position:fixed;inset:auto 0 max(14px,env(safe-area-inset-bottom)) 0;margin:0 auto;padding:0 16px;width:100%;max-width:460px;border:0;background:none;overflow:visible;pointer-events:none;display:grid;gap:8px}
-#toasts:not(:popover-open){display:none}#toasts p{margin:0;padding:12px 16px;border-radius:14px;background:var(--card);color:var(--ink);border-left:8px solid var(--lamp);box-shadow:0 6px 20px rgba(0,0,0,.45);overflow-wrap:anywhere;animation:toast .25s ease-out}
+#toasts{position:fixed;inset:auto 0 max(14px,env(safe-area-inset-bottom)) 0;margin:0 auto;padding:0 16px;width:100%;max-width:460px;border:0;background:none;overflow:visible;pointer-events:none;height:auto;max-height:none;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+#toasts:not(:popover-open){display:none}#toasts p{flex:none;margin:0;padding:12px 16px;border-radius:14px;background:var(--card);color:var(--ink);border-left:8px solid var(--lamp);box-shadow:0 6px 20px rgba(0,0,0,.45);overflow-wrap:anywhere;animation:toast .25s ease-out}
 @keyframes toast{from{transform:translateY(24px);opacity:0}}@media (prefers-reduced-motion:reduce){#toasts p{animation:none}}
 #story{border:0;border-radius:20px;padding:22px;width:min(400px,calc(100vw - 32px));max-height:86dvh;background:var(--card);color:var(--ink)}#story::backdrop{background:rgba(7,38,41,.85)}
 #story h2{font-size:23px}#story ol{list-style:none;padding:0;margin:0 0 14px;max-height:42dvh;overflow:auto;border-top:1px solid rgba(28,26,21,.18)}
