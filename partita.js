@@ -61,7 +61,7 @@ if (!guest && location.hash.length > 30) $('joining').textContent = 'Questo invi
 
 /* ---------- Chi ospita ---------- */
 function host(){
-  const players = new Map();
+  const players = story.players = new Map();
   let room = null, loop = null, last = '', beat = 0, seq = 0, started = 0;
   try { room = JSON.parse(sessionStorage.room || 'null'); } catch {}
 
@@ -69,11 +69,14 @@ function host(){
   document.body.insertAdjacentHTML('beforeend', `<dialog id="share"><h2>Giocate insieme</h2><div id="qr"></div>
 <p>Inquadrate il codice o aprite il link. A chi entra non serve Spotify.</p>
 <p class="small"><b id="players"></b><br>Tieni aperta questa pagina: la partita vive qui.</p>
-<button id="sendlink">Manda il link</button><button id="closeshare" class="alt">Torna al gioco</button><button id="endshare" class="link">Chiudi la partita condivisa</button></dialog>`);
+${story.field}<button id="sendlink">Manda il link</button><button id="closeshare" class="alt">Torna al gioco</button><button id="endshare" class="link">Chiudi la partita condivisa</button></dialog>`);
 
   const link = () => REDIRECT + '#' + room.server + room.id + '.' + room.key;
+  // Presente = si è fatto sentire negli ultimi 30 secondi
+  function sweep(){
+    for (const [id, seen] of players) if (Date.now() - seen > 30000) { players.delete(id); story.leave(id); count(); }
+  }
   function count(){
-    for (const [id, seen] of players) if (Date.now() - seen > 30000) players.delete(id);
     const n = players.size;
     $('players').textContent = n ? (n === 1 ? '1 giocatore collegato' : n + ' giocatori collegati') : 'Ancora nessuno collegato';
     $('invite').textContent = room && client ? 'Giocatori: ' + n : 'Invita giocatori';
@@ -81,7 +84,7 @@ function host(){
 
   // Tutto ciò che gli altri vedono. La risposta parte solo dopo "Rivela".
   function snapshot(){
-    const v = {turn, level, msg:$('msg').textContent};
+    const v = {turn, level, msg:$('msg').textContent, ...story.data()};
     if ($('play').hidden) return {...v, phase:'wait'};
     if ($('round').hidden) return {...v, phase:'wheel', pos, angle, spin:spinning ? Math.max(1, spinEnd - Date.now()) : 0};
     const t = queue[pos], cat = asked.get(t), l = WHEELS.A.includes(cat) ? 'A' : 'B';
@@ -90,23 +93,26 @@ function host(){
       song:$('card').className === 'asked' ? {id:t.id, card:cardOf(t), album:{name:t.album?.name, images:(t.album?.images || []).slice(0, 1)}} : null};
   }
   function tick(force){
+    sweep();
     const v = snapshot(), mark = JSON.stringify({...v, left:0, spin:!!v.spin});
     if (!force && mark === last && Date.now() - beat < 4000) return;
     last = mark; beat = Date.now(); seq = Math.max(seq + 1, beat);
     send('stato', {...v, n:seq}); count();
   }
   function obey(m){
-    if (typeof m?.id === 'string') { const isNew = !players.has(m.id); players.set(m.id, Date.now()); if (isNew) count(); }
+    if (typeof m?.id === 'string') { const isNew = !players.has(m.id); players.set(m.id, Date.now()); if (isNew) count(); if (m.a !== 'esco') story.meet(m.id, m.name); }
     if (m.a === 'ciao') return tick(true);
-    if (m.a === 'esco') { players.delete(m.id); return count(); }
+    if (m.a === 'esco') return players.set(m.id, Date.now() - 27500);      // 2,5 secondi di margine: magari ha solo ricaricato la pagina
     if (m.turn !== turn || $('play').hidden || spinning) return;      // comando arrivato tardi: la partita è già andata avanti
-    const inRound = !$('round').hidden;
+    const inRound = !$('round').hidden, label = {spin:'Gira la ruota', level:m.x === 'A' ? 'Principianti' : 'Esperti', play:$('toggle').textContent, pause:'Pausa', reveal:'Rivela', prev:'Precedente'}[m.a];
     if (m.a === 'spin') spin();
     else if (m.a === 'level' && !inRound && WHEELS[m.x]) { level = store.level = m.x; drawWheel(); }
     else if (m.a === 'play' && inRound && !playing) { started = Date.now(); play(); }
     else if (m.a === 'pause' && inRound && playing && Date.now() - started > 1200) pause();   // due persone hanno premuto Riproduci insieme
     else if (m.a === 'reveal' && inRound && $('card').className !== 'asked') reveal();
     else if (m.a === 'prev' && inRound && pos > 0) load(pos - 1);
+    else return;
+    story.note(story.who(m.id), label);
     tick();
   }
   async function begin(){
@@ -122,11 +128,11 @@ function host(){
     }
     listen('comandi', obey);
     client.on('connect', () => tick(true));
-    loop = setInterval(tick, 150); tick(true);
+    story.start(); loop = setInterval(tick, 150); tick(true);
   }
   function end(){
     clearInterval(loop); send('stato', {phase:'end', n:Math.max(seq + 1, Date.now())});
-    const c = client; sending = sending.then(() => c.end()); client = null; room = null; players.clear();
+    const c = client; sending = sending.then(() => c.end()); client = null; room = null; players.clear(); story.stop();
     try { sessionStorage.removeItem('room'); } catch {}
     count(); $('share').close();
   }
@@ -156,10 +162,10 @@ function host(){
 
 /* ---------- Invitati ---------- */
 async function join(server, room, secret){
-  const me = code(6);
+  const me = story.me();
   let seq = 0, heard = 0, now = null, shown = '', clock = null, stale = false;
   show('join'); $('back').hidden = true; $('logout').hidden = false;
-  const tell = (a, x) => send('comandi', {id:me, a, x, turn:now?.turn});
+  const tell = (a, x) => send('comandi', {id:me, name:story.name(), a, x, turn:now?.turn});
   const leave = () => { tell('esco'); setTimeout(() => { history.replaceState(null, '', REDIRECT); location.reload(); }, 300); };
   const wait = t => { clearInterval(clock); playing = waiting = false; document.body.classList.remove('on'); show('join'); $('joining').textContent = t; };
 
@@ -172,8 +178,8 @@ async function join(server, room, secret){
 
   function apply(v){
     if (!v || v.n <= seq) return;
-    seq = v.n; heard = Date.now(); now = v;
-    if (v.phase === 'end') { $('logout').hidden = true; seq = Infinity; return wait('La partita è finita. Grazie per aver giocato!'); }
+    seq = v.n; heard = Date.now(); now = v; story.receive(v);
+    if (v.phase === 'end') { $('logout').hidden = true; seq = Infinity; story.empty(); return wait('La partita è finita. Grazie per aver giocato!'); }
     if (v.phase === 'wait') { stale = false; msg(); shown = ''; return wait('Sei dentro! Aspettiamo che chi ospita avvii la partita.'); }
     if ($('play').hidden) { show('play'); keepAwake(); shown = ''; }
     if (stale || v.msg !== $('msg').textContent) { stale = false; msg(v.msg); }
@@ -202,7 +208,7 @@ async function join(server, room, secret){
   }
 
   try {
-    await open(+server, room, secret);
+    await story.ask(); await open(+server, room, secret);
     listen('stato', apply);
     client.on('connect', () => tell('ciao'));
     tell('ciao'); heard = Date.now();
