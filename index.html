@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c3a40">
-<title>Unofficial Hitster - Solo musica italiana</title>
+<title>Unofficial Hitster</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&display=swap">
 <link rel="stylesheet" href="stile.css?v=1">
 </head>
 <body>
 <main>
-<header><h1>Unofficial Hitster<i> - </i><small>Solo musica italiana</small></h1><button id="logout" class="link" hidden>Esci</button></header>
+<header><h1>Unofficial Hitster</h1><button id="logout" class="link" hidden>Esci</button></header>
 <div id="msg" role="alert" hidden></div>
 
 <section id="setup" hidden>
@@ -20,7 +20,7 @@
   <li>Apri la <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">dashboard di Spotify</a> e crea un'app scegliendo <b>Web API</b>.</li>
   <li>Come Redirect URI incolla questo indirizzo:<code id="redir"></code><button id="copy" class="alt">Copia indirizzo</button></li>
   <li>Salva, poi copia qui il Client ID.</li>
-  <li>Dopo l'accesso si gioca con la playlist <a href="https://open.spotify.com/playlist/2ZtWw2QQVM4ZnuoTgoJWXz" target="_blank" rel="noopener">HITSTER Italia - Radio Italia</a>.</li>
+  <li>Dopo l'accesso scegli dal menù una di queste playlist: <span id="links"></span>.</li>
  </ol>
  <label for="cid">Client ID</label>
  <input id="cid" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -28,7 +28,9 @@
 </section>
 
 <section id="pick" hidden>
- <h2>Dove ascoltiamo?</h2>
+ <h2>Scegli la playlist</h2>
+ <label for="list">Playlist</label>
+ <select id="list" style="margin-bottom:16px"></select>
  <label for="dev">Riproduci su</label>
  <div class="row"><select id="dev"></select><button id="reload" class="alt">Aggiorna</button></div>
  <p class="small" style="margin-top:10px">Se il dispositivo non compare, <a href="spotify:">apri Spotify</a>, fai partire un brano e torna qui.</p>
@@ -52,13 +54,15 @@
  </div>
  <div id="levels" role="group" aria-label="Livello della ruota"><button data-level="A">Principianti</button><button data-level="B">Esperti</button></div>
  <button id="prev" class="link">Precedente</button>
- <button id="back" class="link">Cambia dispositivo</button>
+ <button id="back" class="link">Cambia playlist o dispositivo</button>
 </section>
 
 <section id="join" hidden><h2>Entro in partita</h2><p id="joining" role="status">Mi collego…</p></section>
 </main>
 
 <script src="anni.js"></script>
+<script src="anni-original.js?v=2"></script>
+<script src="anni-altre.js?v=2"></script>
 <script>
 const CLIP = 25000; // durata di ogni estratto, in millisecondi
 const API = 'https://api.spotify.com/v1';
@@ -157,13 +161,20 @@ let chain = Promise.resolve();
 function player(path, body){ return chain = chain.catch(() => {}).then(() => api('PUT', '/me/player/' + path, body)); }
 
 /* Dati della carta: da anni.js se il brano è nell'elenco, altrimenti da Spotify */
-const cleanTitle = t => t.replace(/\s+-\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || t;
+const cleanTitle = t => t.replace(/\s+[-–]\s.*$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || t;
 const norm = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const CARDS = ANNI.trim().split('\n').map(r => { const [title, artist, year] = r.split('|'); return {title, artist, year}; });
+const LISTS = [
+  {id:RADIO_ITALIA, name:'HITSTER Italia - Radio Italia', rows:ANNI},
+  {id:'3KoGQhO5DBWhtJqcwDx0iW', name:'HITSTER Italia - Original', rows:ANNI_ORIGINAL},
+  {id:'2ifLCXAzGwhLkfvyALLcZY', name:'HITSTER Italia - Music Bingo', rows:ANNI_BINGO},
+  {id:'2Hp1RH1RU0Ix6JwlVgf0Nt', name:'HITSTER - Amazon Original (US)', rows:ANNI_US}];
+const CARDS = LISTS.flatMap(l => l.rows.trim().split('\n').map(r => { const [title, artist, year, group] = r.split('|'); return {title, artist, year, group:!!group, list:l.id}; }));
+let list = LISTS[0];   // playlist in gioco
 function cardOf(t){
   const names = (t.artists || []).map(a => a.name), title = norm(cleanTitle(t.name));
   const same = CARDS.filter(c => norm(cleanTitle(c.title)) === title);
-  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (same.length === 1 && same[0]);
+  const own = same.filter(c => c.list === list.id);
+  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (own.length === 1 && own[0]);
   return hit || {title:cleanTitle(t.name), artist:names.join(', '), group:names.length > 1 || undefined, year:(t.album?.release_date || '?').slice(0, 4),
     note:'Anno dell’album su Spotify: può non essere quello originale'};
 }
@@ -188,7 +199,7 @@ const WHEELS = {
     ['3 anni prima o dopo', ['± 3', 'anni'], 'blu', 'year', c => span(3)(+c.year)]]
 };
 const GROUPS = new Set(('360 Gradi|883|Articolo 31|Bandabardò|Baustelle|Cochi e Renato|Coma_Cose|Cugini di Campagna|Delta V|Dik Dik|Eiffel 65|Elio e le Storie Tese|Equipe 84|Ex-Otago|Fast Animals and Slow Kids|Flaminio Maphia|Gazosa|Gemelli Diversi|Gruppo Italiano|I Cani|Il Genio|Il Volo|Jalisse|Le Vibrazioni|Litfiba|Lo Stato Sociale|Lùnapop|MINACELENTANO|Matia Bazar|Meganoidi|Modà|Måneskin|Negramaro|Negrita|Neri per Caso|Nomadi|Paola & Chiara|Perturbazione|Piccolo Coro dell\'Antoniano|Pinguini Tattici Nucleari|Pooh|Power Francers|Quartetto Cetra|Ricchi e Poveri|Stadio|Subsonica|Sud Sound System|Sugarfree|The Zen Circus|Thegiornalisti|Tiromancino|Tre Allegri Ragazzi Morti|Zero Assoluto').split('|'));
-for (const c of CARDS) c.group = c.artist.includes(', ') || GROUPS.has(c.artist);
+for (const c of CARDS) c.group ||= c.artist.includes(', ') || GROUPS.has(c.artist);
 let level = 'B', angle = 0, turn = 0, spinEnd = 0, spinning = null, asked = new Map();
 try { if (store.level === 'A') level = 'A'; } catch {}
 
@@ -314,14 +325,15 @@ function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, end
 async function start(){
   device = $('dev').value;
   if (!device) return msg('Nessun dispositivo attivo. Apri Spotify, fai partire un brano, poi premi Aggiorna.');
+  list = LISTS.find(l => l.id === $('list').value) || LISTS[0]; store.list = list.id;
   $('start').disabled = true; $('start').textContent = 'Carico i brani…'; msg();
   try {
-    const tracks = await loadTracks(RADIO_ITALIA);
+    const tracks = await loadTracks(list.id);
     if (!tracks.length) return msg('In questa playlist non ci sono brani riproducibili.');
     queue = shuffle(tracks); show('play'); keepAwake();
     pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true);
   } catch (e) {
-    if (e.status === 404 || e.status === 403) e.message = 'Spotify non rende accessibile la playlist HITSTER Italia - Radio Italia. Riprova più tardi.';
+    if (e.status === 404 || e.status === 403) e.message = 'Spotify non rende accessibile la playlist ' + list.name + '. Scegline un’altra o riprova più tardi.';
     fail(e);
   } finally { $('start').disabled = false; $('start').textContent = 'Avvia lo shuffle'; }
 }
@@ -332,6 +344,9 @@ $('song').style.maskImage = $('song').style.webkitMaskImage = 'url("data:image/s
 
 /* ---------- Avvio ---------- */
 function openPick(){ show('pick'); loadDevices().catch(fail); }
+$('list').innerHTML = LISTS.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+if (LISTS.some(l => l.id === store.list)) $('list').value = store.list;
+$('links').innerHTML = LISTS.map(l => `<a href="https://open.spotify.com/playlist/${l.id}" target="_blank" rel="noopener">${l.name}</a>`).join(', ');
 $('redir').textContent = REDIRECT;
 $('copy').onclick = () => navigator.clipboard.writeText(REDIRECT).then(() => $('copy').textContent = 'Copiato', () => msg('Copia non riuscita: seleziona l’indirizzo a mano.'));
 $('login').onclick = () => login().catch(fail);
