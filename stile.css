@@ -12,6 +12,10 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 h1{font:400 21px/1.1 var(--show);color:var(--lamp);margin:0}
 h1 i{position:absolute;clip-path:inset(50%)}
 h1 small{display:block;font:600 15px/1.4 system-ui,sans-serif;color:var(--card)}
+header h1{flex:1}
+.icon,.icon:active:not(:disabled){flex:none;width:46px;min-height:46px;padding:9px;background:none;box-shadow:none;transform:none;color:var(--card)}
+.icon svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#info{margin-right:-8px}
 h2{font:400 27px/1.12 var(--show);margin:0 0 16px}
 p{margin:0 0 16px}
 ol{padding-left:22px;margin:0 0 20px}li{margin-bottom:10px}
