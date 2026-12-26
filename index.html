@@ -34,8 +34,11 @@
  <label for="dev">Riproduci su</label>
  <div class="row"><select id="dev"></select><button id="reload" class="alt">Aggiorna</button></div>
  <p class="small" style="margin-top:10px">Se il dispositivo non compare, <a href="spotify:">apri Spotify</a>, fai partire un brano e torna qui.</p>
- <button id="start" class="big">Avvia lo shuffle</button>
+ <button id="start" class="big">Crea la partita</button>
+ <button id="fresh" class="link" hidden>Nuova partita</button>
 </section>
+
+<section id="lobby" hidden></section>
 
 <section id="play" hidden>
  <div id="spinner">
@@ -73,7 +76,7 @@ const $ = id => document.getElementById(id);
 const store = localStorage;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function show(id){ for (const s of ['setup','pick','play','join']) $(s).hidden = s !== id; $('logout').hidden = id === 'setup'; }
+function show(id){ for (const s of ['setup','pick','lobby','play','join']) $(s).hidden = s !== id; $('logout').hidden = id === 'setup'; }
 function msg(t){ $('msg').textContent = t || ''; $('msg').hidden = !t; if (t) scrollTo(0,0); }
 const mmss = ms => { const s = Math.floor(ms/1000); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
 
@@ -218,7 +221,7 @@ function wheelView(on){
 function lockWheel(on){ document.body.classList.toggle('spin', on); $('spin').disabled = on; for (const b of document.querySelectorAll('#levels button')) b.disabled = on; }
 function stopWheel(){ clearTimeout(spinning); spinning = null; lockWheel(false); }
 function spin(){
-  if (spinning) return;
+  if (spinning || gara.busy()) return;
   halt(); msg(); wheelView(true); lockWheel(true); scrollTo(0, 0);
   const wheel = WHEELS[level], step = 360/wheel.length, pick = Math.floor(Math.random()*wheel.length);
   const stop = -pick*step + (Math.random() - .5)*step*.8;       // lo spicchio scelto finisce sotto la freccia
@@ -247,7 +250,7 @@ function draw(){
   $('slice').style.left = clip.start/t.duration_ms*100 + '%';
   $('slice').style.width = clip.len/t.duration_ms*100 + '%';
   $('range').textContent = mmss(clip.start) + '–' + mmss(clip.start + clip.len) + ' di ' + mmss(t.duration_ms);
-  $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length;
+  $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length; gara.buttons();
 }
 function reveal(){
   const t = queue[pos], c = t.card || cardOf(t);
@@ -263,7 +266,7 @@ function reveal(){
   $('card').className = 'asked'; $('card').removeAttribute('aria-label');
   $(part).className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
   for (const el of $('card').children) el.removeAttribute('aria-hidden');
-  $('meta').hidden = false;
+  $('meta').hidden = false; gara.buttons();
 }
 function drawTime(){
   const left = Math.max(0, Math.min(clip.len, playing && !waiting ? endAt - Date.now() : remaining));
@@ -287,7 +290,7 @@ function load(i, cat){
   const t = queue[pos], len = Math.min(CLIP, t.duration_ms);
   clip = {start: Math.floor((t.duration_ms - len)/2), len};
   remaining = len;
-  turn++; if (cat) asked.set(t, cat);
+  turn++; if (cat) { asked.set(t, cat); gara.again(t); }
   draw(); drawTime();
 }
 async function play(){
@@ -322,7 +325,9 @@ async function play(){
   }
 }
 function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
-async function start(){
+// Si entra in gioco: ruota pronta, primo brano ancora da estrarre
+function enter(){ show('play'); keepAwake(); pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true); scrollTo(0, 0); }
+async function start(fresh){
   device = $('dev').value;
   if (!device) return msg('Nessun dispositivo attivo. Apri Spotify, fai partire un brano, poi premi Aggiorna.');
   list = LISTS.find(l => l.id === $('list').value) || LISTS[0]; store.list = list.id;
@@ -330,12 +335,11 @@ async function start(){
   try {
     const tracks = await loadTracks(list.id);
     if (!tracks.length) return msg('In questa playlist non ci sono brani riproducibili.');
-    queue = shuffle(tracks); show('play'); keepAwake();
-    pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true);
+    queue = shuffle(tracks); gara.create(fresh);
   } catch (e) {
     if (e.status === 404 || e.status === 403) e.message = 'Spotify non rende accessibile la playlist ' + list.name + '. Scegline un’altra o riprova più tardi.';
     fail(e);
-  } finally { $('start').disabled = false; $('start').textContent = 'Avvia lo shuffle'; }
+  } finally { $('start').disabled = false; gara.label(); }
 }
 
 /* ---------- Scenografia: lampadine e onda sonora (disegnata, non è quella vera del brano) ---------- */
@@ -352,13 +356,13 @@ $('copy').onclick = () => navigator.clipboard.writeText(REDIRECT).then(() => $('
 $('login').onclick = () => login().catch(fail);
 $('logout').onclick = () => { msg(); logout(); };
 $('reload').onclick = () => { msg(); loadDevices().catch(fail); };
-$('start').onclick = start;
+$('start').onclick = () => start(false); $('fresh').onclick = () => start(true);
 $('toggle').onclick = () => playing ? pause() : play();
 $('reveal').onclick = reveal;
 $('spin').onclick = $('again').onclick = spin;
 for (const b of document.querySelectorAll('#levels button')) b.onclick = () => { level = store.level = b.dataset.level; drawWheel(); };
 $('prev').onclick = () => load(pos - 1);
-$('back').onclick = () => { halt(); stopWheel(); lock?.release(); msg(); show('pick'); loadDevices().catch(fail); };
+$('back').onclick = () => { halt(); stopWheel(); lock?.release(); msg(); show('pick'); gara.label(); gara.refresh(); loadDevices().catch(fail); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('play').hidden) keepAwake();
@@ -381,7 +385,8 @@ document.addEventListener('visibilitychange', () => {
   store.refresh ? openPick() : show('setup');
 })();
 </script>
-<script src="cronologia.js?v=2"></script>
-<script src="partita.js?v=2"></script>
+<script src="cronologia.js?v=3"></script>
+<script src="cartelle.js?v=1"></script>
+<script src="partita.js?v=3"></script>
 </body>
 </html>
