@@ -96,7 +96,7 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
   }
   function tick(force){
     sweep(); gara.refresh();
-    const v = snapshot(), mark = JSON.stringify({...v, left:0, spin:!!v.spin});
+    const v = snapshot(), mark = JSON.stringify({...v, left:0, tleft:0, spin:!!v.spin});
     if (!force && mark === last && Date.now() - beat < 4000) return;
     last = mark; beat = Date.now(); seq = Math.max(seq + 1, beat);
     send('stato', {...v, n:seq}); count();
@@ -105,6 +105,7 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
     if (typeof m?.id === 'string') { const isNew = !players.has(m.id); players.set(m.id, Date.now()); if (isNew) count(); if (m.a !== 'esco') story.meet(m.id, m.name); }
     if (m.a === 'ciao') return tick(true);
     if (m.a === 'esco') return players.set(m.id, Date.now() - 27500);      // 2,5 secondi di margine: magari ha solo ricaricato la pagina
+    if (m.a === 'testo') return gara.act.testo(m.id, m.x);        // lo conferma il prossimo stato
     if (m.a === 'pronto' || m.a === 'esito') { gara.act[m.a](m.id, m.x); return tick(); }
     if (m.turn !== turn || $('play').hidden || spinning || gara.busy()) return;      // comando arrivato tardi: la partita è già andata avanti
     if (m.a === 'risultati') return gara.act.risultati(m.id) && tick();
@@ -114,7 +115,7 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
     else if (m.a === 'play' && inRound && !playing) { started = Date.now(); play(); }
     else if (m.a === 'pause' && inRound && playing && Date.now() - started > 1200) pause();   // due persone hanno premuto Riproduci insieme
     else if (m.a === 'reveal' && inRound && $('card').className !== 'asked') reveal();
-    else if (m.a === 'prev' && inRound && pos > 0) load(pos - 1);
+    else if (m.a === 'prev' && inRound && !$('prev').hidden) load(pos - 1);
     else return;
     gara.refresh(); story.note(story.who(m.id), label);
     tick();
