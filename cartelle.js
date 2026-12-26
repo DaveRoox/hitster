@@ -213,9 +213,9 @@ function outcome(v){
   const step = res.rid + (res.list ? 'b' : 'a');
   if (opened !== step) {
     opened = step;                                   // si apre da sola una volta, e solo a chi gioca questo turno
-    if (!box.open && res.who.includes(me) && !(res.list && mine.seen === res.rid)) box.showModal();
+    if (!box.open && res.who.includes(me) && !(res.list && mine.seen >= res.rid)) box.showModal();
   }
-  if (box.open && res.list && mine.seen !== res.rid) { mine.seen = res.rid; save(); }
+  if (box.open && res.list && !(mine.seen >= res.rid)) { mine.seen = res.rid; save(); }
   if (!box.open) return;
   if (ui.rid !== res.rid) ui = {rid:res.rid, ok:null, cell:null};
   const answered = mine.ans?.rid === res.rid, part = res.who.includes(me), wait = v.folks.filter(f => res.who.includes(f.i) && !f.d).map(f => f.n);
