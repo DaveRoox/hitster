@@ -1,5 +1,6 @@
 /* Cartelle, preparazione della partita e risultati di fine turno.
-   La cartella resta sul dispositivo di chi gioca: a chi ospita arriva solo "ho scelto", "ho indovinato sì/no" e "ho fatto linea".
+   La cartella resta sul dispositivo di chi gioca: a chi ospita arrivano solo "ho scelto", la risposta scritta, "ho indovinato sì/no" e "ho fatto linea".
+   Le risposte scritte si vedono tutte insieme, quando non si può più scrivere: 10 secondi dopo la fine del brano o con "Rivela".
    Le risposte di un turno partono verso tutti insieme, quando non manca più nessuno. */
 const gara = (() => {
 const NAMES = ['verde', 'rosa', 'giallo', 'viola', 'blu'], MANY = {verde:'verdi', rosa:'rosa', giallo:'gialle', viola:'viola', blu:'blu'};
@@ -27,6 +28,8 @@ main:has(#lobby:not([hidden])) #crew{display:none}
 #pickcell .grid{max-width:310px;margin:0 auto}#pickcell .grid button{opacity:.22}#pickcell .grid .free{opacity:1;outline:3px solid #fff;outline-offset:-1px}#pickcell .grid .x{opacity:.45}#pickcell .grid .sel{opacity:1;outline:4px solid var(--card);box-shadow:0 0 14px 4px #fff}
 #winner{background:var(--ink);color:var(--lamp);border-radius:14px;padding:14px;font:400 19px/1.25 var(--show);text-align:center;overflow-wrap:anywhere}
 #results{font:400 19px/1.2 var(--show);grid-column:1/-1}.ctrl:has(#results.done){grid-template-columns:1fr 1fr}#results.done{font:inherit;font-weight:800;grid-column:auto}
+#outcome:focus{outline:none}#reply{margin:0 0 20px}#reply label{margin-top:0}#reply input:disabled{opacity:.7}#replynote{margin:8px 0 0}#reply.hurry #replynote{color:var(--lamp);font-weight:800}
+.ctrl:has(#again[hidden]) #reveal{grid-column:1/-1}#scores i{display:block;opacity:.75;overflow-wrap:anywhere}#scores .none{opacity:.6}
 @media (prefers-reduced-motion:no-preference){#pickcell .free:not(.sel){animation:lamp 1.4s ease-in-out infinite}#pickcell:has(.sel) .free{animation:none}}
 </style>`);
 $('lobby').innerHTML = `<h2 id="lobbytitle">Prepara la partita</h2>
@@ -56,7 +59,9 @@ const grid = (card, cell) => `<div class="grid">${card.map((c, i) => cell(NAMES[
 const still = card => grid(card, (c, i, x) => `<i style="background:${COLORS[c]}" class="${x ? 'x' : ''}"></i>`);
 
 /* ---------- Stato: lo tiene chi ospita ---------- */
-const HOST = 'host';
+const HOST = 'host', EXTRA = 10000;        // tempo in più per scrivere dopo la fine del brano
+let quizzes = new Map(), due = 0, drawnQuiz = 0, later = null, wrote = 0;
+const quiz = () => !$('play').hidden && !$('round').hidden ? quizzes.get(queue[pos]) : null;
 let me = HOST, tell = null, g = 0, phase = '', scores = new Map(), net = null, seen = null, offers = [], late = false, ui = {}, opened = '', sent = 0, drawn = '', drawnOut = '';
 const ready = new Set();
 if (!location.hash) ({g = 0, phase = ''} = read('gara') || {});
@@ -67,7 +72,7 @@ function settle(s, force){
   if (!s || s.list) return;
   const missing = [...s.who].filter(id => !s.ans.has(id) && present().includes(id));
   if (missing.length && !force) return;
-  s.list = [...s.who].filter(id => s.ans.has(id) || missing.includes(id)).map(id => ({i:id, n:nameOf(id) || s.names[id], ...(s.ans.get(id) || {ok:null, line:false})}));
+  s.list = [...s.who].filter(id => s.ans.has(id) || missing.includes(id)).map(id => ({i:id, n:nameOf(id) || s.names[id], ...(s.ans.get(id) || {ok:null, line:false}), x:s.quiz?.texts.get(id)?.x || ''}));
   for (const r of s.list) if (r.line) story.mark(r.n, 'line');
 }
 const hostAct = {
@@ -76,8 +81,12 @@ const hostAct = {
     const t = queue[pos];
     if ($('play').hidden || $('round').hidden || spinning || $('card').className !== 'asked' || scores.has(t)) return false;
     const who = new Set(present().filter(i => ready.has(i)));
-    scores.set(t, {rid:Date.now(), who, ans:new Map(), names:Object.fromEntries([...who].map(i => [i, nameOf(i)])), list:null});
+    scores.set(t, {rid:Date.now(), who, ans:new Map(), names:Object.fromEntries([...who].map(i => [i, nameOf(i)])), list:null, quiz:quizzes.get(t)});
     story.click(nameOf(id), 'Risultati'); settle(scores.get(t)); return true;
+  },
+  testo(id, x){
+    const q = quiz(); if (!q || q.locked || q.id !== x?.id || !(x.k > (q.texts.get(id)?.k || 0))) return;
+    q.texts.set(id, {k:x.k, x:String(x.x ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)});
   },
   esito(id, x){
     const s = current();
@@ -87,8 +96,8 @@ const hostAct = {
 };
 // Quello che tutti possono sapere. I "sì" e i "no" compaiono solo a turno chiuso.
 function data(){
-  const s = current();
-  return {g, gp:phase, folks:present().map(i => ({i, n:nameOf(i), r:ready.has(i), d:!!s?.ans.has(i)})),
+  const s = current(), q = quiz();
+  return {g, gp:phase, tleft:q?.lockAt ? Math.max(0, q.lockAt - Date.now()) : null, quiz:q ? {id:q.id, end:!!q.lockAt, list:q.list} : null, folks:present().map(i => ({i, n:nameOf(i), r:ready.has(i), d:!!s?.ans.has(i), k:q?.texts.get(i)?.k || 0})),
     res:s ? {rid:s.rid, who:[...s.who], list:s.list} : null};
 }
 function act(a, x){ if (tell) tell(a, x); else { hostAct[a](HOST, x); refresh(); } }
@@ -103,7 +112,7 @@ $('choose').onclick = e => {
 };
 $('go').onclick = () => {
   if (tell) { late = false; mine.in = true; save(); act('pronto', {g:mine.g}); return refresh(); }
-  phase = 'gioco'; write('gara', {g, phase}); scores = new Map(); enter(); refresh();
+  phase = 'gioco'; write('gara', {g, phase}); scores = new Map(); quizzes = new Map(); enter(); refresh();
 };
 $('lobbyback').onclick = () => $('back').onclick();
 function lobby(v){
@@ -122,18 +131,52 @@ function lobby(v){
   $('lobbywait').textContent = host || late ? '' : mine.card ? 'Sei pronto. La partita parte quando chi ospita la avvia.' : 'Tocca una cartella per sceglierla.';
 }
 
+/* ---------- Risposta scritta ---------- */
+const HINTS = {'Solista?':'Solista o gruppo', 'Prima del 2000?':'Sì o no', 'Decade':'Es. anni ’80', 'Titolo':'Titolo della canzone', 'Nome dell’artista':'Nome dell’artista'};
+function sendText(){ clearTimeout(later); later = null; wrote = Date.now(); act('testo', mine.q); }
+function reply(){
+  const q = seen?.quiz, box = $('reply'), field = $('guess'); box.hidden = !q || !mine.card; if (box.hidden) return;
+  if (mine.q?.id !== q.id) { mine.q = {id:q.id, x:'', k:0}; save(); }
+  if (drawnQuiz !== q.id) {
+    drawnQuiz = q.id; field.value = mine.q.x; const cat = asked.get(queue[pos])[0];
+    field.placeholder = HINTS[cat] || 'Es. 1987'; field.inputMode = HINTS[cat] ? 'text' : 'numeric';
+  }
+  const end = tell ? due : quiz()?.lockAt, left = end ? end - Date.now() : Infinity, shut = !!q.list || left <= 0;
+  if (shut && later) sendText();                       // l'ultima lettera scritta in tempo vale
+  field.disabled = shut; box.className = !shut && end ? 'hurry' : '';
+  const s = Math.ceil(left/1000), note = shut ? 'Tempo scaduto: la risposta non si può più cambiare.' : end ? 'Ancora ' + s + (s === 1 ? ' secondo' : ' secondi') + ' per scrivere.' : 'Puoi scrivere fino a 10 secondi dopo la fine del brano.';
+  if ($('replynote').textContent !== note) $('replynote').textContent = note;
+  $('answers').hidden = !q.list || !!seen.res;
+}
+$('guess').oninput = () => { mine.q.x = $('guess').value; mine.q.k++; save(); if (!tell) return sendText(); later ||= setTimeout(sendText, 350); };
+$('guess').onkeydown = e => { if (e.key === 'Enter') $('guess').blur(); };
+$('answers').onclick = () => { drawnOut = ''; $('outcome').showModal(); refresh(); };
+setInterval(() => {
+  if ($('play').hidden || $('round').hidden) return;
+  const q = tell ? null : quiz();
+  if (q?.lockAt && !q.list && Date.now() >= q.lockAt + (story.players.size ? 800 : 0)) {   // un attimo per far arrivare le ultime risposte
+    q.list = present().filter(i => ready.has(i)).map(i => ({i, n:nameOf(i), x:q.texts.get(i)?.x || ''})); q.locked = true; refresh();
+  }
+  reply();
+}, 200);
+
 /* ---------- Risultati ---------- */
 function buttons(){
   if ($('round').hidden) return;
   if (!tell) seen = data();
-  const res = seen?.res, up = $('card').className === 'asked', done = !!res?.list;
-  $('reveal').hidden = up; $('again').hidden = up && !done; $('again').className = done ? '' : 'alt';
+  reply();
+  const res = seen?.res, up = $('card').className === 'asked', done = !!res?.list, shut = !!seen?.quiz?.list;
+  $('reveal').hidden = up; $('again').hidden = (up || shut) && !done; $('again').className = done ? '' : 'alt';
   $('results').hidden = !up; $('results').className = done ? 'alt done' : ''; $('results').textContent = done ? 'Vedi risultati' : 'Risultati';
-  $('prev').hidden = pos <= 0 || (!!res && !done);
+  $('prev').hidden = pos <= 0 || ((!!res || shut) && !done);
 }
 $('results').onclick = () => { if (seen?.res) { drawnOut = ''; $('outcome').showModal(); refresh(); } else act('risultati'); };
 $('outcome').addEventListener('click', e => {
-  const b = e.target.closest('button'), res = seen?.res; if (!b || !res) return;
+  const b = e.target.closest('button'), res = seen?.res; if (!b) return;
+  if (b.id === 'closeout') return $('outcome').close();
+  if (b.id === 'showit') return $('reveal').click();
+  if (b.id === 'askres') return act('risultati');
+  if (!res) return;
   const cat = NAMES.indexOf(asked.get(queue[pos])[2]), free = mine.card.flatMap((c, i) => c === cat && !mine.marks.includes(i) ? [i] : []);
   if (b.dataset.ok) ui = {rid:res.rid, ok:b.dataset.ok === '1', cell:null};
   else if (b.dataset.cell && free.includes(+b.dataset.cell)) ui.cell = +b.dataset.cell;
@@ -144,15 +187,26 @@ $('outcome').addEventListener('click', e => {
     sent = Date.now(); act('esito', mine.ans);
   }
   else if (b.id === 'force') { settle(current(), true); }
-  else if (b.id === 'closeout') return $('outcome').close();
   else if (b.id === 'rematch') { $('outcome').close(); return create(true); }
   drawnOut = ''; refresh();
 });
 const esc = t => { const d = document.createElement('i'); d.textContent = t; return d.innerHTML; };
 const and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a.at(-1) : a[0];
+const rows = (list, side) => `<ul id="scores">${list.map(r => `<li><span>${esc(r.n)}<i${r.x ? '' : ' class="none"'}>${r.x ? esc(r.x) : 'Non ha scritto nulla'}</i></span>${side ? side(r) : ''}</li>`).join('')}</ul>`;
+const factOf = (cat, up) => `<div id="fact"><b>${esc(cat[0])}${up && $('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${up ? esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · ')) : ''}</div>`;
+// Tempo scaduto: le risposte di tutti si aprono da sole, una volta
+function replies(box, q){
+  if (mine.saw !== q.id) { mine.saw = q.id; save(); drawnOut = ''; if (!box.open && mine.card) box.showModal(); }
+  if (!box.open) return;
+  const up = $('card').className === 'asked', cat = asked.get(queue[pos]), key = JSON.stringify([q, up]); if (key === drawnOut) return; drawnOut = key;
+  box.style.setProperty('--cat', COLORS[cat[2]]);
+  $('outbox').innerHTML = `<h2>Le risposte</h2>${factOf(cat, up)}${rows(q.list)}
+<button id="${up ? 'askres' : 'showit'}" class="big" autofocus>${up ? 'Risultati' : 'Rivela'}</button><button id="closeout" class="link">Torna alla canzone</button>`;
+}
 function outcome(v){
-  const box = $('outcome'), res = v.res;
-  if (!res || $('play').hidden || !asked.get(queue[pos])) { if (box.open) box.close(); return; }
+  const box = $('outcome'), res = v.res, q = v.quiz;
+  if ((!res && !q?.list) || $('play').hidden || !asked.get(queue[pos])) { if (box.open) box.close(); return; }
+  if (!res) return replies(box, q);
   if (res.list && mine.ans?.rid === res.rid && mine.ans.cell !== null) {          // turno chiuso senza la mia risposta: la crocetta non vale
     const r = res.list.find(r => r.i === me); if (!r || r.ok === null) { mine.marks = mine.marks.filter(i => i !== mine.ans.cell); mine.ans.cell = null; save(); }
   }
@@ -168,12 +222,12 @@ function outcome(v){
   const key = JSON.stringify([res, ui, answered, wait]); if (key === drawnOut) return; drawnOut = key;
   const cat = asked.get(queue[pos]), color = cat[2], k = NAMES.indexOf(color);
   box.style.setProperty('--cat', COLORS[color]);
-  const fact = `<div id="fact"><b>${esc(cat[0])}${$('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · '))}</div>`;
+  const fact = factOf(cat, true);
   let html;
   if (res.list) {
     const win = res.list.filter(r => r.line).map(r => r.n);
     html = `<h2>Risultati</h2>${win.length ? `<p id="winner">${esc(and(win))} ${win.length > 1 ? 'fanno' : 'fa'} linea!</p>` : ''}${fact}
-<ul id="scores">${res.list.map(r => `<li><span>${esc(r.n)}</span><b>${r.ok === null ? 'Nessuna risposta' : r.ok ? '✓ Indovinato' : '✕ Sbagliato'}</b></li>`).join('')}</ul>
+${rows(res.list, r => `<b>${r.ok === null ? 'Non confermato' : r.ok ? '✓ Indovinato' : '✕ Sbagliato'}</b>`)}
 <button id="closeout" class="big" autofocus>Continua</button>${!tell && win.length ? '<button id="rematch" class="big alt">Nuova partita</button>' : ''}`;
   } else if (answered || !part) {
     html = `<h2>${part ? 'Risposta registrata' : 'Risultati'}</h2><p role="status">I risultati escono quando hanno risposto tutti.${wait.length ? ' Manca' + (wait.length > 1 ? 'no' : '') + ' ancora ' + esc(and(wait)) + '.' : ''}</p>${tell ? '' : '<button id="force" class="link">Chiudi il turno senza aspettare</button>'}`;
@@ -183,7 +237,7 @@ function outcome(v){
       const can = c === color && !x;
       return `<button data-cell="${i}" ${can ? '' : 'disabled'} class="${x || ui.cell === i ? 'x ' : ''}${can ? 'free ' : ''}${ui.cell === i ? 'sel' : ''}" style="background:${COLORS[c]}" aria-label="Riga ${Math.floor(i/5) + 1}, colonna ${i%5 + 1}, ${c}${x ? ', già barrata' : ''}"></button>`;
     }) : `<p>Hai già barrato tutte le caselle ${MANY[color]}: questo turno non ne aggiungi.</p>`;
-    html = `<h2>Hai indovinato?</h2>${fact}<div id="yesno"><button data-ok="1" aria-pressed="${ui.ok === true}">Sì</button><button data-ok="0" aria-pressed="${ui.ok === false}">No</button></div>
+    html = `<h2>Hai indovinato?</h2>${fact}<p>La tua risposta: <b>${mine.q?.x.trim() ? esc(mine.q.x.trim()) : 'nessuna'}</b></p><div id="yesno"><button data-ok="1" aria-pressed="${ui.ok === true}">Sì</button><button data-ok="0" aria-pressed="${ui.ok === false}">No</button></div>
 <div id="pickcell">${ask}</div><button id="confirm" class="big" ${ui.ok === false || (ui.ok && (!free || ui.cell !== null)) ? '' : 'disabled'}>Conferma</button>`;
   }
   $('outbox').innerHTML = html;
@@ -209,7 +263,7 @@ function create(again){
   }
   if (!offers.length) deal();
   if (mine.card) ready.add(HOST);
-  scores = new Map();
+  scores = new Map(); quizzes = new Map();
   if (phase === 'gioco' && mine.card) { enter(); return refresh(); }
   show('lobby'); drawn = ''; $('hostpart').querySelector('input').value = story.name(); scrollTo(0, 0); refresh(); net?.lobby();
 }
@@ -219,14 +273,18 @@ label();
 
 return {data, refresh, buttons, create, label, act:hostAct,
   busy(){ const r = tell ? seen?.res : current(); return !!r && !r.list; },
-  again(t){ scores.delete(t); },
+  again(t){ scores.delete(t); quizzes.set(t, {id:Date.now(), texts:new Map(), lockAt:0, locked:false, list:null}); },
+  // Da qui parte il conto degli ultimi secondi per scrivere
+  ended(){ const q = quiz(); if (q && !q.lockAt) q.lockAt = Date.now() + EXTRA; },
+  // Con "Rivela" si smette subito di scrivere
+  shut(){ const q = tell ? null : quiz(); if (q && !q.list) q.lockAt = Math.min(q.lockAt || Infinity, Date.now()); },
   gone(id){ ready.delete(id); for (const s of scores.values()) settle(s); },
   connect(n){ net = n; },
   /* invitati */
   guest(id, send){ me = id; tell = send; if (!mine.card) mine.g = 0; },
   // Vero se in questo momento tocca alla schermata di preparazione
   receive(v){
-    seen = v;
+    seen = v; due = v.tleft === null || v.tleft === undefined ? 0 : Date.now() + v.tleft;
     if (v.g && v.g !== mine.g) fresh(v.g);
     const f = v.folks?.find(f => f.i === me), old = Date.now() - sent > 1200;
     late = v.gp === 'gioco' && !mine.in && !f?.r;
@@ -234,6 +292,7 @@ return {data, refresh, buttons, create, label, act:hostAct,
     if (f?.r && v.gp === 'gioco' && !mine.in) { mine.in = true; save(); }
     if (old && f && !f.r && mine.card && !late && v.g) { sent = Date.now(); tell('pronto', {g:mine.g}); }           // messaggi persi: li rimando
     if (old && f && !f.d && v.res && !v.res.list && mine.ans?.rid === v.res.rid) { sent = Date.now(); tell('esito', mine.ans); }
+    if (f && v.quiz && !v.quiz.list && mine.q?.id === v.quiz.id && f.k < mine.q.k && !later && Date.now() - wrote > 1200) sendText();
     if (v.phase !== 'lobby' && !(late && (v.phase === 'wheel' || v.phase === 'round'))) return false;
     if (!offers.length) deal();
     if ($('lobby').hidden) { show('lobby'); drawn = ''; scrollTo(0, 0); }
