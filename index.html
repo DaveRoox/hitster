@@ -7,11 +7,11 @@
 <title>Unofficial Hitster</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&display=swap">
-<link rel="stylesheet" href="stile.css?v=1">
+<link rel="stylesheet" href="stile.css?v=2">
 </head>
 <body>
 <main>
-<header><h1>Unofficial Hitster</h1><button id="logout" class="link" hidden>Esci</button></header>
+<header><h1>Unofficial Hitster</h1><button id="info" class="icon" aria-label="Istruzioni" title="Istruzioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.01"/></svg></button><button id="logout" class="icon" aria-label="Esci" title="Esci" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h5M10 12h11M16.5 7.5 21 12l-4.5 4.5"/></svg></button></header>
 <div id="msg" role="alert" hidden></div>
 
 <section id="setup" hidden>
@@ -51,6 +51,7 @@
  <div id="song" aria-hidden="true"><div id="slice"><div id="fill"></div></div></div>
  <div class="times"><span id="range"></span><span id="left"></span></div>
  <button id="toggle" class="big" style="margin-top:0">Riproduci</button>
+ <div id="reply"><label for="guess">La tua risposta</label><input id="guess" maxlength="80" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><p id="replynote" class="small"></p><button id="answers" class="link" hidden>Vedi le risposte di tutti</button></div>
  <div class="ctrl"><button id="reveal" class="alt">Rivela</button><button id="again" class="alt">Gira la ruota</button></div>
  <div id="meta" hidden><img id="art" alt=""><div><div id="album"></div><div id="source"></div><a id="open" target="_blank" rel="noopener">Apri in Spotify</a></div></div>
  <p class="small"><span id="count"></span></p>
@@ -66,8 +67,9 @@
 <script src="anni.js"></script>
 <script src="anni-original.js?v=2"></script>
 <script src="anni-altre.js?v=2"></script>
+<script src="ritornello.js?v=1"></script>
 <script>
-const CLIP = 25000; // durata di ogni estratto, in millisecondi
+const CLIP = 25000; // durata di ogni estratto, in millisecondi: la stessa del timer di Hitster Bingo
 const API = 'https://api.spotify.com/v1';
 const AUTH = 'https://accounts.spotify.com';
 const SCOPES = 'playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state';
@@ -155,8 +157,9 @@ function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.flo
 
 /* ---------- Riproduzione ---------- */
 let queue = [], pos = 0, clip = null, playing = false, waiting = false, endAt = 0, remaining = 0, run = 0, timer = null, lock = null, device = '';
+let seek = null, fixed = false, watch = null, odd = 0;   // ricerca del ritornello, estratto già iniziato, controllo di Spotify
 
-function stopRun(){ run++; clearInterval(timer); timer = null; }
+function stopRun(){ run++; clearInterval(timer); clearTimeout(watch); timer = null; }
 async function keepAwake(){ try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
 // I comandi al lettore partono uno alla volta, così una pausa non scavalca un avvio
@@ -223,6 +226,7 @@ function stopWheel(){ clearTimeout(spinning); spinning = null; lockWheel(false);
 function spin(){
   if (spinning || gara.busy()) return;
   halt(); msg(); wheelView(true); lockWheel(true); scrollTo(0, 0);
+  if (queue[pos + 1]) ritornello.of(queue[pos + 1], Math.min(CLIP, queue[pos + 1].duration_ms));   // intanto cerca il ritornello
   const wheel = WHEELS[level], step = 360/wheel.length, pick = Math.floor(Math.random()*wheel.length);
   const stop = -pick*step + (Math.random() - .5)*step*.8;       // lo spicchio scelto finisce sotto la freccia
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, time = calm ? 0 : 4200;
@@ -246,14 +250,18 @@ function draw(){
   $('round').style.setProperty('--cat', COLORS[cat[2]]);
   $('question').textContent = cat[0]; $('answer').textContent = '';
   for (const el of $('card').children) el.className = '';
-  wheelView(false);
-  $('slice').style.left = clip.start/t.duration_ms*100 + '%';
-  $('slice').style.width = clip.len/t.duration_ms*100 + '%';
-  $('range').textContent = mmss(clip.start) + '–' + mmss(clip.start + clip.len) + ' di ' + mmss(t.duration_ms);
+  wheelView(false); drawSlice();
   $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length; gara.buttons();
+}
+function drawSlice(){
+  const all = queue[pos].duration_ms;
+  $('slice').style.left = clip.start/all*100 + '%';
+  $('slice').style.width = clip.len/all*100 + '%';
+  $('range').textContent = mmss(clip.start) + '–' + mmss(clip.start + clip.len) + ' di ' + mmss(all);
 }
 function reveal(){
   const t = queue[pos], c = t.card || cardOf(t);
+  gara.shut();
   $('reveal').disabled = true;
   $('artist').textContent = c.artist;
   $('title').textContent = c.title;
@@ -266,7 +274,7 @@ function reveal(){
   $('card').className = 'asked'; $('card').removeAttribute('aria-label');
   $(part).className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
   for (const el of $('card').children) el.removeAttribute('aria-hidden');
-  $('meta').hidden = false; gara.buttons();
+  $('meta').hidden = false; gara.refresh();
 }
 function drawTime(){
   const left = Math.max(0, Math.min(clip.len, playing && !waiting ? endAt - Date.now() : remaining));
@@ -288,34 +296,69 @@ function load(i, cat){
   }
   pos = Math.max(0, i);
   const t = queue[pos], len = Math.min(CLIP, t.duration_ms);
-  clip = {start: Math.floor((t.duration_ms - len)/2), len};
-  remaining = len;
+  clip = {start:ritornello.fallback(t.duration_ms, len), len};
+  remaining = len; fixed = false;
+  const mine = seek = ritornello.of(t, len).then(at => {
+    if (at === null || fixed || seek !== mine) return;
+    clip = {start:Math.min(at, t.duration_ms - len), len}; drawSlice();
+  });
   turn++; if (cat) { asked.set(t, cat); gara.again(t); }
   draw(); drawTime();
 }
+// Dove si trova Spotify in questo momento. null = stato non leggibile
+async function where(t){
+  const asked = Date.now(), s = await api('GET', '/me/player').catch(() => null);
+  if (!s) return null;
+  const same = !!s.item && (s.item.id === t.id || s.item.linked_from?.id === t.id || s.item.name === t.name);
+  return {same, on:same && s.is_playing, any:s.is_playing, at:s.progress_ms + (Date.now() - asked)/2};   // metà del viaggio di andata e ritorno
+}
+function run25(at){
+  playing = true; waiting = false; odd = 0; endAt = Date.now() + clip.start + clip.len - at; drawTime();
+  timer = setInterval(() => { if (Date.now() >= endAt) { remaining = 0; halt(); gara.ended(); follow(4000); } drawTime(); }, 100);
+  follow(1200);
+}
+// Il pulsante segue Spotify: corregge il timer e si accorge di pause e riprese fatte dall'app di Spotify
+function follow(ms){
+  clearTimeout(watch); const me = run, t = queue[pos];
+  watch = setTimeout(async () => {
+    if (document.hidden && !playing) return;
+    const s = await where(t); if (me !== run) return;
+    const end = clip.start + clip.len, inside = s?.on && s.at >= clip.start - 1500;
+    if (playing) {
+      if (inside) { odd = 0; const to = Date.now() + end - s.at; if (Math.abs(to - endAt) > 100) { endAt = to; drawTime(); } }
+      else if (s && !s.on && ++odd > 1) {            // due letture di fila: è davvero fermo
+        remaining = Math.max(500, Math.min(clip.len, s.same && s.at >= clip.start ? end - s.at : endAt - Date.now())); stopRun(); playing = false; odd = 0; drawTime(); return follow(3000);
+      }
+      follow(odd ? 500 : 2500);
+    } else if (inside && s.at < end - 700) {
+      if (++odd > 1) { stopRun(); return run25(s.at); }
+      follow(500);
+    } else { odd = 0; follow(4000); }
+  }, ms);
+}
 async function play(){
   if (remaining <= 0) remaining = clip.len;
-  stopRun(); const me = run, t = queue[pos], from = clip.start + clip.len - remaining;
+  stopRun(); const me = run, t = queue[pos];
   playing = waiting = true; drawTime();
+  if (!fixed) { await Promise.race([seek, sleep(2500)]); if (me !== run) return; fixed = true; }
+  const from = clip.start + clip.len - remaining; let at = from;
   try {
     await player('play?device_id=' + encodeURIComponent(device), {uris:[t.uri], position_ms:from});
     if (me !== run) return;
     msg();
     // Il timer parte solo quando la posizione nel brano avanza davvero: prima Spotify sta ancora caricando
     for (let last = -1, limit = Date.now() + 15000;;) {
-      await sleep(400); if (me !== run) return;
-      const s = await api('GET', '/me/player').catch(() => null); if (me !== run) return;
-      const same = s?.item && (s.item.id === t.id || s.item.linked_from?.id === t.id || s.item.name === t.name);
-      const at = same && s.is_playing && s.progress_ms >= from - 1500 && s.progress_ms <= clip.start + clip.len + 5000 ? s.progress_ms : -1;
-      if (last >= 0 && at > last) break;
-      last = at;
+      await sleep(250); if (me !== run) return;
+      const s = await where(t); if (me !== run) return;
+      const now = s?.on && s.at >= from - 1500 && s.at <= clip.start + clip.len + 5000 ? s.at : -1;
+      if (last >= 0 && now > last + 150) { at = now; break; }
+      if (last < 0 || now < 0) last = now;
       if (Date.now() > limit) {
-        if (!s || s.is_playing) break;       // stato non leggibile: meglio partire che restare fermi
+        if (!s || s.any) break;              // stato non leggibile: meglio partire che restare fermi
         halt(); drawTime(); return msg('Il brano non parte. Controlla la connessione e Spotify, poi riprova.');
       }
     }
-    waiting = false; endAt = Date.now() + remaining; drawTime();
-    timer = setInterval(() => { if (Date.now() >= endAt) { remaining = 0; halt(); } drawTime(); }, 100);
+    run25(at);                               // il conto parte da dove è arrivata la musica, non da zero
   } catch (e) {
     if (me !== run) return;
     stopRun(); playing = waiting = false; drawTime();
@@ -324,7 +367,7 @@ async function play(){
     fail(e);
   }
 }
-function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); }
+function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); follow(4000); }
 // Si entra in gioco: ruota pronta, primo brano ancora da estrarre
 function enter(){ show('play'); keepAwake(); pos = -1; asked = new Map(); stopWheel(); drawWheel(); wheelView(true); scrollTo(0, 0); }
 async function start(fresh){
@@ -366,6 +409,7 @@ $('back').onclick = () => { halt(); stopWheel(); lock?.release(); msg(); show('p
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('play').hidden) keepAwake();
+  if (fixed && !waiting && !$('play').hidden && !$('round').hidden) follow(0);
   if (!$('pick').hidden) loadDevices().catch(fail);
 });
 
@@ -386,7 +430,8 @@ document.addEventListener('visibilitychange', () => {
 })();
 </script>
 <script src="cronologia.js?v=3"></script>
-<script src="cartelle.js?v=1"></script>
-<script src="partita.js?v=3"></script>
+<script src="cartelle.js?v=3"></script>
+<script src="istruzioni.js?v=1"></script>
+<script src="partita.js?v=4"></script>
 </body>
 </html>
