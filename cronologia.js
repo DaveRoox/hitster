@@ -29,12 +29,12 @@ document.addEventListener('focusin', e => { if (e.target.matches?.('.myname') &&
 function line(ev, box){
   const who = document.createElement('b'), what = document.createElement('b');
   who.textContent = ev.who; what.textContent = ev.what;
-  ev.k ? box.append(who, ev.k === 'in' ? ' entra in partita' : ' esce dalla partita') : box.append(who, ' ha cliccato su ', what);
+  ev.k ? box.append(who, {in:' entra in partita', out:' esce dalla partita', card:' ha scelto la cartella', done:' ha dato la risposta', line:' fa linea!'}[ev.k] || '') : box.append(who, ' ha cliccato su ', what);
   return box;
 }
 function toast(ev){
   const box = $('toasts'), p = line(ev, document.createElement('p'));
-  while (box.children.length > 2) box.firstChild.remove();
+  while (box.children.length > ($('outcome').open ? 0 : 2)) box.firstChild.remove();
   box.append(p);
   if (box.showPopover) { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); }   // sempre sopra a tutto
   setTimeout(() => { p.remove(); if (!box.children.length && box.hidePopover && box.matches(':popover-open')) box.hidePopover(); }, 3200);
@@ -73,9 +73,11 @@ const api = {
   leave(id){ if (!(id in names)) return; const n = names[id]; delete names[id]; api.note(n, '', 'out'); },
   note(who, what, k){
     const ev = {e:Math.max((log.at(-1)?.e || 0) + 1, Date.now()), t:Date.now(), who, what, ...(k && {k})};
-    log = [...log, ev].slice(-MAX); toast(ev); if ($('story').open) paint();
+    log = [...log, ev].slice(-MAX); if (k !== 'line') toast(ev); if ($('story').open) paint();
     try { sessionStorage.story = JSON.stringify({log, names}); } catch {}
   },
+  mark(who, k){ if (live) api.note(who, '', k); },
+  click(who, what){ if (live) api.note(who, what); },
   data(){ crew([api.host(), ...[...api.players.keys()].map(api.who)]); return {log, others}; },
   empty: () => crew([]),
   /* invitati */
@@ -93,7 +95,7 @@ const api = {
     if (!Array.isArray(v.log)) return;
     const seen = log.at(-1)?.e || 0;
     log = v.log.slice(-MAX); crew((v.others || []).map(clean)); $('openstory').hidden = false;
-    if (!first) for (const ev of log) if (ev.e > seen) toast(ev);
+    if (!first) for (const ev of log) if (ev.e > seen && ev.k !== 'line') toast(ev);   // la linea la annuncia già il popup dei risultati
     first = false; if ($('story').open) paint();
   }
 };
