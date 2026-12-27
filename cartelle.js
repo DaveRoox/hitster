@@ -76,6 +76,7 @@ function settle(s, force){
   for (const r of s.list) if (r.line) story.mark(r.n, 'line');
 }
 const hostAct = {
+  linea(id, x){ linea.act(id, x); },
   pronto(id, x){ if (!phase || x?.g !== g) return; if (!ready.has(id)) { ready.add(id); story.mark(nameOf(id), 'card'); } },
   risultati(id){
     const t = queue[pos];
@@ -96,6 +97,7 @@ const hostAct = {
 };
 // Quello che tutti possono sapere. I "sì" e i "no" compaiono solo a turno chiuso.
 function data(){
+  if (lineMode()) return linea.data();
   const s = current(), q = quiz();
   return {g, gp:phase, tleft:q?.lockAt ? Math.max(0, q.lockAt - Date.now()) : null, quiz:q ? {id:q.id, end:!!q.lockAt, list:q.list} : null, folks:present().map(i => ({i, n:nameOf(i), r:ready.has(i), d:!!s?.ans.has(i), k:q?.texts.get(i)?.k || 0})),
     res:s ? {rid:s.rid, who:[...s.who], list:s.list} : null};
@@ -111,6 +113,7 @@ $('choose').onclick = e => {
   if (!late) act('pronto', {g:mine.g}); refresh();
 };
 $('go').onclick = () => {
+  if (lineMode()) return linea.go();
   if (tell) { late = false; mine.in = true; save(); act('pronto', {g:mine.g}); return refresh(); }
   phase = 'gioco'; write('gara', {g, phase}); scores = new Map(); quizzes = new Map(); enter(); refresh();
 };
@@ -139,7 +142,7 @@ function reply(){
   if (mine.q?.id !== q.id) { mine.q = {id:q.id, x:'', k:0}; save(); }
   if (drawnQuiz !== q.id) {
     drawnQuiz = q.id; field.value = mine.q.x; const cat = asked.get(queue[pos])[0];
-    field.placeholder = orFilm(asked.get(queue[pos])) ? 'Artista, film o serie' : HINTS[cat] || 'Es. 1987'; field.inputMode = HINTS[cat] ? 'text' : 'numeric';
+    field.placeholder = HINTS[cat] || 'Es. 1987'; field.inputMode = HINTS[cat] ? 'text' : 'numeric';
   }
   const end = tell ? due : quiz()?.lockAt, left = end ? end - Date.now() : Infinity, shut = !!q.list || left <= 0;
   if (shut && later) sendText();                       // l'ultima lettera scritta in tempo vale
@@ -193,7 +196,7 @@ $('outcome').addEventListener('click', e => {
 const esc = t => { const d = document.createElement('i'); d.textContent = t; return d.innerHTML; };
 const and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a.at(-1) : a[0];
 const rows = (list, side) => `<ul id="scores">${list.map(r => `<li><span>${esc(r.n)}<i${r.x ? '' : ' class="none"'}>${r.x ? esc(r.x) : 'Non ha scritto nulla'}</i></span>${side ? side(r) : ''}</li>`).join('')}</ul>`;
-const factOf = (cat, up) => `<div id="fact"><b>${esc(ask(cat))}${up && $('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${up ? esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · ') + ($('film').textContent && ' ' + $('film').textContent)) : ''}</div>`;
+const factOf = (cat, up) => `<div id="fact"><b>${esc(cat[0])}${up && $('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${up ? esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · ')) : ''}</div>`;
 // Tempo scaduto: le risposte di tutti si aprono da sole, una volta
 function replies(box, q){
   if (mine.saw !== q.id) { mine.saw = q.id; save(); drawnOut = ''; if (!box.open && mine.card) box.showModal(); }
@@ -246,6 +249,8 @@ ${rows(res.list, r => `<b>${r.ok === null ? 'Non confermato' : r.ok ? '✓ Indov
 /* ---------- Disegno, uguale per chi ospita e per gli invitati ---------- */
 let mineKey = '';
 function refresh(){
+  document.body.classList.toggle('linea', lineMode());
+  if (lineMode()) return linea.refresh();
   const v = tell ? seen : (seen = data()); if (!v) return;
   if (!$('lobby').hidden) lobby(v);
   $('mine').hidden = !mine.card || $('play').hidden;
@@ -257,6 +262,7 @@ function fresh(id){ mine = {g:id, card:null, marks:[], ans:null}; save(); ui = {
 
 /* ---------- Comandi di chi ospita ---------- */
 function create(again){
+  if (lineMode()) return linea.create(again, net);
   if (again || !phase) {
     if (again && !$('play').hidden) { halt(); stopWheel(); queue = queue.slice(pos + 1).concat(shuffle(queue.slice(0, pos + 1))); }   // prima i brani non ancora usciti
     g = Date.now(); phase = 'lobby'; ready.clear(); fresh(g); write('gara', {g, phase});
@@ -267,23 +273,24 @@ function create(again){
   if (phase === 'gioco' && mine.card) { enter(); return refresh(); }
   show('lobby'); drawn = ''; $('hostpart').querySelector('input').value = story.name(); scrollTo(0, 0); refresh(); net?.lobby();
 }
-function label(){ $('start').textContent = phase === 'gioco' ? 'Riprendi la partita' : phase ? 'Continua' : 'Crea la partita'; $('fresh').hidden = !phase; }
+function label(){ const p = linea.picked() ? linea.phase() : phase; $('start').textContent = p === 'gioco' ? 'Riprendi la partita' : p ? 'Continua' : 'Crea la partita'; $('fresh').hidden = !p; }
 if (!location.hash && mine.g !== g) mine = {g, card:null, marks:[], ans:null};
 label();
 
 return {data, refresh, buttons, create, label, act:hostAct,
-  busy(){ const r = tell ? seen?.res : current(); return !!r && !r.list; },
+  busy(){ if (lineMode()) return false; const r = tell ? seen?.res : current(); return !!r && !r.list; },
   again(t){ scores.delete(t); quizzes.set(t, {id:Date.now(), texts:new Map(), lockAt:0, locked:false, list:null}); },
   // Da qui parte il conto degli ultimi secondi per scrivere
-  ended(){ const q = quiz(); if (q && !q.lockAt) q.lockAt = Date.now() + EXTRA; },
+  ended(){ if (lineMode()) return linea.ended(); const q = quiz(); if (q && !q.lockAt) q.lockAt = Date.now() + EXTRA; },
   // Con "Rivela" si smette subito di scrivere
   shut(){ const q = tell ? null : quiz(); if (q && !q.list) q.lockAt = Math.min(q.lockAt || Infinity, Date.now()); },
   gone(id){ ready.delete(id); for (const s of scores.values()) settle(s); },
   connect(n){ net = n; },
   /* invitati */
-  guest(id, send){ me = id; tell = send; if (!mine.card) mine.g = 0; },
+  guest(id, send){ linea.guest(id, send); me = id; tell = send; if (!mine.card) mine.g = 0; },
   // Vero se in questo momento tocca alla schermata di preparazione
   receive(v){
+    if (v.films) return linea.receive(v);
     seen = v; due = v.tleft === null || v.tleft === undefined ? 0 : Date.now() + v.tleft;
     if (v.g && v.g !== mine.g) fresh(v.g);
     const f = v.folks?.find(f => f.i === me), old = Date.now() - sent > 1200;

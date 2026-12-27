@@ -29,7 +29,7 @@ document.addEventListener('focusin', e => { if (e.target.matches?.('.myname') &&
 function line(ev, box){
   const who = document.createElement('b'), what = document.createElement('b');
   who.textContent = ev.who; what.textContent = ev.what;
-  ev.k ? box.append(who, {in:' entra in partita', out:' esce dalla partita', card:' ha scelto la cartella', done:' ha dato la risposta', line:' fa linea!'}[ev.k] || '') : box.append(who, ' ha cliccato su ', what);
+  ev.k ? box.append(who, {in:' entra in partita', out:' esce dalla partita', card:' ha scelto la cartella', done:' ha dato la risposta', line:' fa linea!', got:' mette la carta al posto giusto', stole:' ruba la carta!', coin:' guadagna una moneta', win:' vince la partita!'}[ev.k] || '') : box.append(who, ' ha cliccato su ', what);
   return box;
 }
 function toast(ev){
@@ -73,7 +73,7 @@ const api = {
   leave(id){ if (!(id in names)) return; const n = names[id]; delete names[id]; api.note(n, '', 'out'); },
   note(who, what, k){
     const ev = {e:Math.max((log.at(-1)?.e || 0) + 1, Date.now()), t:Date.now(), who, what, ...(k && {k})};
-    log = [...log, ev].slice(-MAX); if (k !== 'line') toast(ev); if ($('story').open) paint();
+    log = [...log, ev].slice(-MAX); if (k !== 'line' && k !== 'win') toast(ev); if ($('story').open) paint();
     try { sessionStorage.story = JSON.stringify({log, names}); } catch {}
   },
   mark(who, k){ if (live) api.note(who, '', k); },
@@ -95,7 +95,7 @@ const api = {
     if (!Array.isArray(v.log)) return;
     const seen = log.at(-1)?.e || 0;
     log = v.log.slice(-MAX); crew((v.others || []).map(clean)); $('openstory').hidden = false;
-    if (!first) for (const ev of log) if (ev.e > seen && ev.k !== 'line') toast(ev);   // la linea la annuncia già il popup dei risultati
+    if (!first) for (const ev of log) if (ev.e > seen && ev.k !== 'line' && ev.k !== 'win') toast(ev);   // la vittoria la annuncia già il popup dei risultati
     first = false; if ($('story').open) paint();
   }
 };

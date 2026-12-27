@@ -85,18 +85,18 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
 
   // Tutto ciò che gli altri vedono. La risposta parte solo dopo "Rivela".
   function snapshot(){
-    const v = {turn, level, msg:$('msg').textContent, ...story.data(), ...gara.data()};
+    const v = {turn, level, films:lineMode(), msg:$('msg').textContent, ...story.data(), ...gara.data()};
     if (!$('lobby').hidden) return {...v, phase:'lobby'};
     if ($('play').hidden) return {...v, phase:'wait'};
     if ($('round').hidden) return {...v, phase:'wheel', pos, angle, spin:spinning ? Math.max(1, spinEnd - Date.now()) : 0};
     const t = queue[pos], cat = asked.get(t), l = WHEELS.A.includes(cat) ? 'A' : 'B';
-    return {...v, phase:'round', pos, total:queue.length, cat:[l, WHEELS[l].indexOf(cat)], films:!!list.films, clip, dur:t.duration_ms, playing, waiting,
+    return {...v, phase:'round', pos, total:queue.length, cat:[l, WHEELS[l].indexOf(cat)], clip, dur:t.duration_ms, playing, waiting,
       left:Math.round(playing && !waiting ? Math.max(0, endAt - Date.now()) : remaining),
       song:$('card').className === 'asked' ? {id:t.id, card:cardOf(t), album:{name:t.album?.name, images:(t.album?.images || []).slice(0, 1)}} : null};
   }
   function tick(force){
     sweep(); gara.refresh();
-    const v = snapshot(), mark = JSON.stringify({...v, left:0, tleft:0, spin:!!v.spin});
+    const v = snapshot(), mark = JSON.stringify({...v, left:0, tleft:0, sleft:0, spin:!!v.spin});
     if (!force && mark === last && Date.now() - beat < 4000) return;
     last = mark; beat = Date.now(); seq = Math.max(seq + 1, beat);
     send('stato', {...v, n:seq}); count();
@@ -108,6 +108,8 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
     if (m.a === 'testo') return gara.act.testo(m.id, m.x);        // lo conferma il prossimo stato
     if (m.a === 'pronto' || m.a === 'esito') { gara.act[m.a](m.id, m.x); return tick(); }
     if (m.turn !== turn || $('play').hidden || spinning || gara.busy()) return;      // comando arrivato tardi: la partita è già andata avanti
+    if (m.a === 'linea') { gara.act.linea(m.id, m.x); return tick(); }
+    if (lineMode() && m.a !== 'play' && m.a !== 'pause') return;
     if (m.a === 'risultati') return gara.act.risultati(m.id) && tick();
     const inRound = !$('round').hidden, label = {spin:'Gira la ruota', level:m.x === 'A' ? 'Principianti' : 'Esperti', play:$('toggle').textContent, pause:'Pausa', reveal:'Rivela', prev:'Precedente'}[m.a];
     if (m.a === 'spin' && !(inRound && $('again').hidden)) spin();
@@ -192,7 +194,7 @@ async function join(server, room, secret){
 
   function apply(v){
     if (!v || v.n <= seq) return;
-    seq = v.n; heard = Date.now(); now = v; story.receive(v);
+    seq = v.n; heard = Date.now(); now = v; story.receive(v); list = LISTS.find(l => !!l.films === !!v.films);
     if (v.phase === 'end') { $('logout').hidden = true; seq = Infinity; story.empty(); wait('La partita è finita. Grazie per aver giocato!'); return gara.refresh(); }
     if (gara.receive(v)) { clearInterval(clock); playing = waiting = false; document.body.classList.remove('on'); shown = ''; if (stale) { stale = false; msg(); } return gara.refresh(); }
     if (v.phase === 'wait') { stale = false; msg(); shown = ''; wait('Sei dentro! Aspettiamo che chi ospita prepari la partita.'); return gara.refresh(); }
@@ -216,7 +218,7 @@ async function join(server, room, secret){
     }
     const t = {...v.song, duration_ms:v.dur}, face = [v.turn, v.pos, !!v.song].join();
     playing = v.playing; waiting = v.waiting; clip = v.clip; remaining = v.left; endAt = Date.now() + v.left;
-    list = LISTS.find(l => !!l.films === !!v.films); queue.length = v.total; queue[pos] = t; asked = new Map([[t, WHEELS[v.cat[0]][v.cat[1]]]]);
+    queue.length = v.total; queue[pos] = t; asked = new Map([[t, WHEELS[v.cat[0]][v.cat[1]] || LINEA]]);
     if (shown !== face) { lockWheel(false); draw(); if (v.song) reveal(); }
     shown = face; drawTime(); gara.refresh();
     if (playing && !waiting) clock = setInterval(drawTime, 100);

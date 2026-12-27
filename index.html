@@ -210,9 +210,9 @@ const WHEELS = {
 };
 const GROUPS = new Set(('360 Gradi|883|Articolo 31|Bandabardò|Baustelle|Cochi e Renato|Coma_Cose|Cugini di Campagna|Delta V|Dik Dik|Eiffel 65|Elio e le Storie Tese|Equipe 84|Ex-Otago|Fast Animals and Slow Kids|Flaminio Maphia|Gazosa|Gemelli Diversi|Gruppo Italiano|I Cani|Il Genio|Il Volo|Jalisse|Le Vibrazioni|Litfiba|Lo Stato Sociale|Lùnapop|MINACELENTANO|Matia Bazar|Meganoidi|Modà|Måneskin|Negramaro|Negrita|Neri per Caso|Nomadi|Paola & Chiara|Perturbazione|Piccolo Coro dell\'Antoniano|Pinguini Tattici Nucleari|Pooh|Power Francers|Quartetto Cetra|Ricchi e Poveri|Stadio|Subsonica|Sud Sound System|Sugarfree|The Zen Circus|Thegiornalisti|Tiromancino|Tre Allegri Ragazzi Morti|Zero Assoluto').split('|'));
 for (const c of CARDS) c.group ||= c.artist.includes(', ') || GROUPS.has(c.artist);
-// Nella playlist di film e serie, al posto dell’artista vale anche il titolo del film o della serie
-const orFilm = cat => !!list.films && cat[0] === 'Nome dell’artista';
-const ask = cat => orFilm(cat) ? 'Artista oppure film/serie' : cat[0];
+// La playlist di film e serie si gioca con la linea del tempo (linea.js), le altre con ruota e cartelle
+const lineMode = () => !!list.films;
+const LINEA = ['', [], 'giallo', 'year', () => ''];
 let level = 'B', angle = 0, turn = 0, spinEnd = 0, spinning = null, asked = new Map();
 try { if (store.level === 'A') level = 'A'; } catch {}
 
@@ -256,7 +256,7 @@ function draw(){
   $('reveal').disabled = false; $('again').className = 'alt';
   const cat = asked.get(t);
   $('round').style.setProperty('--cat', COLORS[cat[2]]);
-  $('question').textContent = ask(cat); $('answer').textContent = '';
+  $('question').textContent = cat[0]; $('answer').textContent = '';
   for (const el of $('card').children) el.className = '';
   wheelView(false); drawSlice();
   $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length; gara.buttons();
@@ -281,7 +281,7 @@ function reveal(){
   const img = t.album?.images?.[0]?.url; $('art').hidden = !img; if (img) $('art').src = img;
   const [, , , part, answer] = asked.get(t);
   $('card').className = 'asked'; $('card').removeAttribute('aria-label');
-  $(part).className = 'hit'; if (orFilm(asked.get(t))) $('film').className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
+  $(part).className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
   for (const el of $('card').children) el.removeAttribute('aria-hidden');
   $('meta').hidden = false; gara.refresh();
 }
@@ -398,7 +398,7 @@ function broken(me, e){
   if (me !== run) return;
   stopRun(); playing = waiting = false; drawTime();
   if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
-  if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, gira di nuovo la ruota. (' + e.message + ')';
+  if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, prova un’altra canzone. (' + e.message + ')';
   fail(e);
 }
 function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); follow(4000); }
@@ -463,9 +463,10 @@ document.addEventListener('visibilitychange', () => {
   store.refresh ? openPick() : show('setup');
 })();
 </script>
-<script src="cronologia.js?v=3"></script>
-<script src="cartelle.js?v=4"></script>
-<script src="istruzioni.js?v=2"></script>
-<script src="partita.js?v=6"></script>
+<script src="cronologia.js?v=4"></script>
+<script src="linea.js?v=1"></script>
+<script src="cartelle.js?v=5"></script>
+<script src="istruzioni.js?v=3"></script>
+<script src="partita.js?v=7"></script>
 </body>
 </html>
