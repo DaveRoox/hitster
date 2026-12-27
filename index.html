@@ -7,7 +7,7 @@
 <title>Unofficial Hitster</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&display=swap">
-<link rel="stylesheet" href="stile.css?v=2">
+<link rel="stylesheet" href="stile.css?v=3">
 </head>
 <body>
 <main>
@@ -47,7 +47,7 @@
  </div>
  <div id="round" hidden>
  <div id="ask" role="status"><span id="question"></span><span id="answer"></span></div>
- <div id="card"><div id="artist"></div><div id="year"></div><div id="title"></div></div>
+ <div id="card"><div id="artist"></div><div id="year"></div><div id="title"></div><div id="film" hidden></div></div>
  <div id="song" aria-hidden="true"><div id="slice"><div id="fill"></div></div></div>
  <div class="times"><span id="range"></span><span id="left"></span></div>
  <button id="toggle" class="big" style="margin-top:0">Riproduci</button>
@@ -67,6 +67,7 @@
 <script src="anni.js"></script>
 <script src="anni-original.js?v=2"></script>
 <script src="anni-altre.js?v=2"></script>
+<script src="anni-film.js?v=1"></script>
 <script src="ritornello.js?v=1"></script>
 <script>
 const CLIP = 25000; // durata di ogni estratto, in millisecondi: la stessa del timer di Hitster Bingo
@@ -174,14 +175,16 @@ const LISTS = [
   {id:RADIO_ITALIA, name:'HITSTER Italia - Radio Italia', rows:ANNI},
   {id:'3KoGQhO5DBWhtJqcwDx0iW', name:'HITSTER Italia - Original', rows:ANNI_ORIGINAL},
   {id:'2ifLCXAzGwhLkfvyALLcZY', name:'HITSTER Italia - Music Bingo', rows:ANNI_BINGO},
-  {id:'2Hp1RH1RU0Ix6JwlVgf0Nt', name:'HITSTER - Amazon Original (US)', rows:ANNI_US}];
-const CARDS = LISTS.flatMap(l => l.rows.trim().split('\n').map(r => { const [title, artist, year, group] = r.split('|'); return {title, artist, year, group:!!group, list:l.id}; }));
+  {id:'2Hp1RH1RU0Ix6JwlVgf0Nt', name:'HITSTER - Amazon Original (US)', rows:ANNI_US},
+  {id:'5Jmc3HQRrG6PltOmRqeqsu', name:'HITSTER Italia - Film & Serie TV', rows:ANNI_FILM, films:true}];
+const CARDS = LISTS.flatMap(l => l.rows.trim().split('\n').map(r => { const [title, artist, year, group, film, key] = r.split('|'); return {title, artist, year, group:!!group, film, key:key ? norm(key) : norm(cleanTitle(title)), start:!!key?.endsWith('*'), list:l.id}; }));
 let list = LISTS[0];   // playlist in gioco
 function cardOf(t){
   const names = (t.artists || []).map(a => a.name), title = norm(cleanTitle(t.name));
-  const same = CARDS.filter(c => norm(cleanTitle(c.title)) === title);
-  const own = same.filter(c => c.list === list.id);
-  const hit = same.find(c => norm(c.artist.split(', ')[0]) === norm(names[0] || '')) || (own.length === 1 && own[0]);
+  const same = CARDS.filter(c => c.key === title), by = c => norm(c.artist.split(', ')[0]) === norm(names[0] || '');
+  let own = same.filter(c => c.list === list.id);
+  if (!own.length) own = CARDS.filter(c => c.start && c.list === list.id && title.startsWith(c.key));
+  const hit = own.find(by) || (own.length === 1 && own[0]) || same.find(by);
   return hit || {title:cleanTitle(t.name), artist:names.join(', '), group:names.length > 1 || undefined, year:(t.album?.release_date || '?').slice(0, 4),
     note:'Anno dell’album su Spotify: può non essere quello originale'};
 }
@@ -207,6 +210,9 @@ const WHEELS = {
 };
 const GROUPS = new Set(('360 Gradi|883|Articolo 31|Bandabardò|Baustelle|Cochi e Renato|Coma_Cose|Cugini di Campagna|Delta V|Dik Dik|Eiffel 65|Elio e le Storie Tese|Equipe 84|Ex-Otago|Fast Animals and Slow Kids|Flaminio Maphia|Gazosa|Gemelli Diversi|Gruppo Italiano|I Cani|Il Genio|Il Volo|Jalisse|Le Vibrazioni|Litfiba|Lo Stato Sociale|Lùnapop|MINACELENTANO|Matia Bazar|Meganoidi|Modà|Måneskin|Negramaro|Negrita|Neri per Caso|Nomadi|Paola & Chiara|Perturbazione|Piccolo Coro dell\'Antoniano|Pinguini Tattici Nucleari|Pooh|Power Francers|Quartetto Cetra|Ricchi e Poveri|Stadio|Subsonica|Sud Sound System|Sugarfree|The Zen Circus|Thegiornalisti|Tiromancino|Tre Allegri Ragazzi Morti|Zero Assoluto').split('|'));
 for (const c of CARDS) c.group ||= c.artist.includes(', ') || GROUPS.has(c.artist);
+// Nella playlist di film e serie, al posto dell’artista vale anche il titolo del film o della serie
+const orFilm = cat => !!list.films && cat[0] === 'Nome dell’artista';
+const ask = cat => orFilm(cat) ? 'Artista oppure film/serie' : cat[0];
 let level = 'B', angle = 0, turn = 0, spinEnd = 0, spinning = null, asked = new Map();
 try { if (store.level === 'A') level = 'A'; } catch {}
 
@@ -244,12 +250,13 @@ function draw(){
   // Da coperta la carta contiene solo testo finto: la risposta non è nemmeno nella pagina
   $('card').className = 'off'; $('card').setAttribute('aria-label', 'Canzone nascosta');
   $('artist').textContent = 'Nome artista'; $('year').textContent = '0000'; $('title').textContent = 'Titolo della canzone';
+  $('film').hidden = !list.films; $('film').textContent = '(Film o serie)';
   for (const el of $('card').children) el.setAttribute('aria-hidden', 'true');
   $('meta').hidden = true; $('art').removeAttribute('src'); $('album').textContent = $('source').textContent = ''; $('open').removeAttribute('href');
   $('reveal').disabled = false; $('again').className = 'alt';
   const cat = asked.get(t);
   $('round').style.setProperty('--cat', COLORS[cat[2]]);
-  $('question').textContent = cat[0]; $('answer').textContent = '';
+  $('question').textContent = ask(cat); $('answer').textContent = '';
   for (const el of $('card').children) el.className = '';
   wheelView(false); drawSlice();
   $('count').textContent = 'Brano ' + (pos+1) + ' di ' + queue.length; gara.buttons();
@@ -266,6 +273,7 @@ function reveal(){
   $('reveal').disabled = true;
   $('artist').textContent = c.artist;
   $('title').textContent = c.title;
+  $('film').hidden = !c.film; $('film').textContent = c.film ? '(' + c.film + ')' : '';
   $('year').textContent = c.year;
   $('source').textContent = c.note || '';
   $('album').textContent = t.album?.name || '';
@@ -273,7 +281,7 @@ function reveal(){
   const img = t.album?.images?.[0]?.url; $('art').hidden = !img; if (img) $('art').src = img;
   const [, , , part, answer] = asked.get(t);
   $('card').className = 'asked'; $('card').removeAttribute('aria-label');
-  $(part).className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
+  $(part).className = 'hit'; if (orFilm(asked.get(t))) $('film').className = 'hit'; $('answer').textContent = answer(c); $('again').className = '';
   for (const el of $('card').children) el.removeAttribute('aria-hidden');
   $('meta').hidden = false; gara.refresh();
 }
@@ -456,8 +464,8 @@ document.addEventListener('visibilitychange', () => {
 })();
 </script>
 <script src="cronologia.js?v=3"></script>
-<script src="cartelle.js?v=3"></script>
-<script src="istruzioni.js?v=1"></script>
-<script src="partita.js?v=5"></script>
+<script src="cartelle.js?v=4"></script>
+<script src="istruzioni.js?v=2"></script>
+<script src="partita.js?v=6"></script>
 </body>
 </html>
