@@ -158,6 +158,7 @@ function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.flo
 /* ---------- Riproduzione ---------- */
 let queue = [], pos = 0, clip = null, playing = false, waiting = false, endAt = 0, remaining = 0, run = 0, timer = null, lock = null, device = '';
 let seek = null, fixed = false, watch = null, odd = 0;   // ricerca del ritornello, estratto già iniziato, controllo di Spotify
+let moves = 0, late = false, stuck = '';   // spostamenti fatti, dispositivo che parte da zero, dispositivo che non si sposta
 
 function stopRun(){ run++; clearInterval(timer); clearTimeout(watch); timer = null; }
 async function keepAwake(){ try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -329,6 +330,10 @@ function follow(ms){
       else if (s && !s.on && ++odd > 1) {            // due letture di fila: è davvero fermo
         remaining = Math.max(500, Math.min(clip.len, s.same && s.at >= clip.start ? end - s.at : endAt - Date.now())); stopRun(); playing = false; odd = 0; drawTime(); return follow(3000);
       }
+      else if (s?.on && moves < 3) {                 // sta suonando il punto sbagliato
+        stopRun(); waiting = true; drawTime(); const now = run;
+        return land(now, t, end - remaining).catch(e => broken(now, e));
+      }
       follow(odd ? 500 : 2500);
     } else if (inside && s.at < end - 700) {
       if (++odd > 1) { stopRun(); return run25(s.at); }
@@ -336,36 +341,57 @@ function follow(ms){
     } else { odd = 0; follow(4000); }
   }, ms);
 }
+// Alcuni dispositivi ignorano il punto di partenza e cominciano da zero: qui si porta il brano dove deve stare,
+// poi il timer parte quando la posizione avanza davvero (prima Spotify sta ancora caricando)
+async function land(me, t, from){
+  let at = from, low = 0, sent = 0;
+  for (let last = -1, limit = Date.now() + 15000;;) {
+    await sleep(250); if (me !== run) return;
+    const s = await where(t); if (me !== run) return;
+    if (s?.on && (s.at < from - 1500 || (late && !moves))) {
+      last = -1;
+      if ((++low > 1 || late) && Date.now() - sent > 1200) {
+        if (moves > 2) {                       // non c'è verso: si gioca con il pezzo che sta suonando
+          stuck = device; at = s.at; remaining = clip.len; clip = {start:Math.floor(at), len:clip.len}; drawSlice();
+          msg('Spotify su questo dispositivo non salta al ritornello, quindi il brano parte dall’inizio. Prova a scegliere un altro dispositivo.'); break;
+        }
+        late = true; moves++;
+        await (moves < 3 ? player('seek?position_ms=' + Math.round(from) + '&device_id=' + encodeURIComponent(device)) : player('play?device_id=' + encodeURIComponent(device), {position_ms:Math.round(from)})).catch(() => {});
+        if (me !== run) return;
+        sent = Date.now();
+      }
+    } else {
+      const now = s?.on && s.at <= clip.start + clip.len + 5000 ? s.at : -1;
+      if (last >= 0 && now > last + 150) { at = now; break; }
+      if (last < 0 || now < 0) last = now;
+    }
+    if (Date.now() > limit) {
+      if (!s || s.any) break;                  // stato non leggibile: meglio partire che restare fermi
+      halt(); drawTime(); return msg('Il brano non parte. Controlla la connessione e Spotify, poi riprova.');
+    }
+  }
+  run25(at);                                   // il conto parte da dove è arrivata la musica, non da zero
+}
 async function play(){
   if (remaining <= 0) remaining = clip.len;
   stopRun(); const me = run, t = queue[pos];
   playing = waiting = true; drawTime();
   if (!fixed) { await Promise.race([seek, sleep(2500)]); if (me !== run) return; fixed = true; }
-  const from = clip.start + clip.len - remaining; let at = from;
+  moves = stuck === device ? 3 : 0;
+  const from = clip.start + clip.len - remaining;
   try {
     await player('play?device_id=' + encodeURIComponent(device), {uris:[t.uri], position_ms:from});
     if (me !== run) return;
     msg();
-    // Il timer parte solo quando la posizione nel brano avanza davvero: prima Spotify sta ancora caricando
-    for (let last = -1, limit = Date.now() + 15000;;) {
-      await sleep(250); if (me !== run) return;
-      const s = await where(t); if (me !== run) return;
-      const now = s?.on && s.at >= from - 1500 && s.at <= clip.start + clip.len + 5000 ? s.at : -1;
-      if (last >= 0 && now > last + 150) { at = now; break; }
-      if (last < 0 || now < 0) last = now;
-      if (Date.now() > limit) {
-        if (!s || s.any) break;              // stato non leggibile: meglio partire che restare fermi
-        halt(); drawTime(); return msg('Il brano non parte. Controlla la connessione e Spotify, poi riprova.');
-      }
-    }
-    run25(at);                               // il conto parte da dove è arrivata la musica, non da zero
-  } catch (e) {
-    if (me !== run) return;
-    stopRun(); playing = waiting = false; drawTime();
-    if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
-    if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, gira di nuovo la ruota. (' + e.message + ')';
-    fail(e);
-  }
+    await land(me, t, from);
+  } catch (e) { broken(me, e); }
+}
+function broken(me, e){
+  if (me !== run) return;
+  stopRun(); playing = waiting = false; drawTime();
+  if (e.status === 404) e.message = 'Spotify non è attivo sul dispositivo scelto. Apri Spotify, fai partire un brano e riprova.';
+  if (e.status === 403) e.message = 'Spotify ha rifiutato la riproduzione. Serve un account Premium; se lo hai, gira di nuovo la ruota. (' + e.message + ')';
+  fail(e);
 }
 function pause(){ if (!waiting) remaining = Math.max(500, Math.min(clip.len, endAt - Date.now())); halt(); drawTime(); follow(4000); }
 // Si entra in gioco: ruota pronta, primo brano ancora da estrarre
@@ -432,6 +458,6 @@ document.addEventListener('visibilitychange', () => {
 <script src="cronologia.js?v=3"></script>
 <script src="cartelle.js?v=3"></script>
 <script src="istruzioni.js?v=1"></script>
-<script src="partita.js?v=4"></script>
+<script src="partita.js?v=5"></script>
 </body>
 </html>
