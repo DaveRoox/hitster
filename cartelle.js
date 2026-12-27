@@ -139,7 +139,7 @@ function reply(){
   if (mine.q?.id !== q.id) { mine.q = {id:q.id, x:'', k:0}; save(); }
   if (drawnQuiz !== q.id) {
     drawnQuiz = q.id; field.value = mine.q.x; const cat = asked.get(queue[pos])[0];
-    field.placeholder = HINTS[cat] || 'Es. 1987'; field.inputMode = HINTS[cat] ? 'text' : 'numeric';
+    field.placeholder = orFilm(asked.get(queue[pos])) ? 'Artista, film o serie' : HINTS[cat] || 'Es. 1987'; field.inputMode = HINTS[cat] ? 'text' : 'numeric';
   }
   const end = tell ? due : quiz()?.lockAt, left = end ? end - Date.now() : Infinity, shut = !!q.list || left <= 0;
   if (shut && later) sendText();                       // l'ultima lettera scritta in tempo vale
@@ -193,7 +193,7 @@ $('outcome').addEventListener('click', e => {
 const esc = t => { const d = document.createElement('i'); d.textContent = t; return d.innerHTML; };
 const and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a.at(-1) : a[0];
 const rows = (list, side) => `<ul id="scores">${list.map(r => `<li><span>${esc(r.n)}<i${r.x ? '' : ' class="none"'}>${r.x ? esc(r.x) : 'Non ha scritto nulla'}</i></span>${side ? side(r) : ''}</li>`).join('')}</ul>`;
-const factOf = (cat, up) => `<div id="fact"><b>${esc(cat[0])}${up && $('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${up ? esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · ')) : ''}</div>`;
+const factOf = (cat, up) => `<div id="fact"><b>${esc(ask(cat))}${up && $('answer').textContent ? ': ' + esc($('answer').textContent) : ''}</b>${up ? esc([$('artist').textContent, $('year').textContent, $('title').textContent].join(' · ') + ($('film').textContent && ' ' + $('film').textContent)) : ''}</div>`;
 // Tempo scaduto: le risposte di tutti si aprono da sole, una volta
 function replies(box, q){
   if (mine.saw !== q.id) { mine.saw = q.id; save(); drawnOut = ''; if (!box.open && mine.card) box.showModal(); }
