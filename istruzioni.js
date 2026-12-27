@@ -21,6 +21,8 @@ document.body.insertAdjacentHTML('beforeend', `<dialog id="help" aria-labelledby
 ${rule('A', ['Scrivi se canta un solista o più artisti. Duetti e featuring contano come più artisti.', 'Scrivi sì o no. Il 2000 vale no.', 'Scrivi un anno: vale se sbagli di 4 al massimo.', 'Scrivi il decennio, per esempio anni ’80.', 'Scrivi un anno: vale se sbagli di 2 al massimo.'])}
 <h3>Ruota Esperti</h3>
 ${rule('B', ['Scrivi il titolo. Se è quasi giusto, decidono gli altri giocatori.', 'Conta l’anno di pubblicazione, senza margine.', 'Se cantano in più persone basta l’artista principale.', 'Scrivi il decennio, per esempio anni ’80.', 'Scrivi un anno: vale se sbagli di 3 al massimo.'])}
+<h3>Playlist Film &amp; Serie TV</h3>
+<p>Sotto il titolo, tra parentesi, c’è il film o la serie. Quando la ruota chiede l’artista vale anche il film o la serie, pure se diverso da quello sulla carta, purché la canzone ci sia davvero. L’anno è sempre quello della canzone.</p>
 <h3>In caso di pareggio</h3>
 <p>Se più giocatori fanno linea nello stesso turno, continuano solo loro: chi sbaglia per primo perde.</p>
 <p>Una differenza dal gioco in scatola: lì, con ± 4 e ± 2, chi indovina l’anno esatto può cancellare una X a un avversario. Qui no.</p></dialog>`);
