@@ -58,6 +58,9 @@ button:disabled{opacity:.45;cursor:default}
 #artist{font-size:21px;font-weight:800;line-height:1.2}
 #year{font:400 78px/1.1 var(--show);font-variant-numeric:tabular-nums}
 #title{font-size:21px;font-style:italic;line-height:1.2}
+#film{font-size:17px;line-height:1.25;margin-top:6px}
+#card:has(#film:not([hidden])){justify-content:flex-start}
+#card:has(#film:not([hidden])) #year{margin:auto 0}
 #card.off>*{filter:blur(14px);opacity:.45;user-select:none}
 #card.off::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;font:400 128px/1 var(--show);color:var(--hot)}
 #card.asked>*{padding:2px 14px;border-radius:12px}
