@@ -79,8 +79,8 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
   }
   function count(){
     const n = players.size;
-    $('players').textContent = n ? (n === 1 ? '1 giocatore collegato' : n + ' giocatori collegati') : 'Ancora nessuno collegato';
-    $('invite').textContent = room && client ? 'Giocatori: ' + n : 'Invita giocatori';
+    $('players').textContent = n ? 'Siete in ' + (n + 1) + ', chi ospita compreso' : 'Per ora ci sei solo tu';
+    $('invite').textContent = room && client ? 'Giocatori: ' + (n + 1) : 'Invita giocatori';
   }
 
   // Tutto ciò che gli altri vedono. La risposta parte solo dopo "Rivela".
