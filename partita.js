@@ -90,7 +90,7 @@ ${story.field}<button id="closeshare" class="alt">Torna al gioco</button><button
     if ($('play').hidden) return {...v, phase:'wait'};
     if ($('round').hidden) return {...v, phase:'wheel', pos, angle, spin:spinning ? Math.max(1, spinEnd - Date.now()) : 0};
     const t = queue[pos], cat = asked.get(t), l = WHEELS.A.includes(cat) ? 'A' : 'B';
-    return {...v, phase:'round', pos, total:queue.length, cat:[l, WHEELS[l].indexOf(cat)], clip, dur:t.duration_ms, playing, waiting,
+    return {...v, phase:'round', pos, total:queue.length, cat:[l, WHEELS[l].indexOf(cat)], films:!!list.films, clip, dur:t.duration_ms, playing, waiting,
       left:Math.round(playing && !waiting ? Math.max(0, endAt - Date.now()) : remaining),
       song:$('card').className === 'asked' ? {id:t.id, card:cardOf(t), album:{name:t.album?.name, images:(t.album?.images || []).slice(0, 1)}} : null};
   }
@@ -216,7 +216,7 @@ async function join(server, room, secret){
     }
     const t = {...v.song, duration_ms:v.dur}, face = [v.turn, v.pos, !!v.song].join();
     playing = v.playing; waiting = v.waiting; clip = v.clip; remaining = v.left; endAt = Date.now() + v.left;
-    queue.length = v.total; queue[pos] = t; asked = new Map([[t, WHEELS[v.cat[0]][v.cat[1]]]]);
+    list = LISTS.find(l => !!l.films === !!v.films); queue.length = v.total; queue[pos] = t; asked = new Map([[t, WHEELS[v.cat[0]][v.cat[1]]]]);
     if (shown !== face) { lockWheel(false); draw(); if (v.song) reveal(); }
     shown = face; drawTime(); gara.refresh();
     if (playing && !waiting) clock = setInterval(drawTime, 100);
